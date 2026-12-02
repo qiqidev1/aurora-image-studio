@@ -20,3 +20,9 @@ desktop.ini
 *.tmp
 .vscode/
 .idea/
+
+# �����־
+pack.err
+pack.out
+*.err
+*.out
