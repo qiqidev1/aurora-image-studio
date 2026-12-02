@@ -10,7 +10,7 @@ const root = path.resolve(here, '..');
 const dst = path.join(root, 'dist', 'Aurora-win32-x64', 'resources', 'app');
 
 const DIRS = ['js', 'css', 'electron', 'assets', 'models', 'vendor'];
-const FILES = ['index.html', 'test.html', 'uismoke.html', 'gpu-probe.html', 'package.json'];
+const FILES = ['index.html', 'test.html', 'uismoke.html', 'uicheck.html', 'gpu-probe.html', 'package.json'];
 
 function copyDir(from, to) {
   fs.mkdirSync(to, { recursive: true });

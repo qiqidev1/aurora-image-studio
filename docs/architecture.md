@@ -12,6 +12,7 @@
 index.html  ──  DOM 契约（工具条 / 选项栏 / 画布 / 右侧面板 / 状态栏）
    │
    ├─ js/core.js      数据结构：U 工具函数 · Blend 混合 · Path 路径 · Layer · History · Doc
+   ├─ js/version.js   版本号单一来源：A.VERSION + A.version()（桌面版读 exe 真实版本）
    ├─ js/color.js     颜色：sRGB/HSL/CMYK 转换、ICC 解析、软打样、色板
    ├─ js/float.js     浮点合成：F32 缓冲、16 种混合、脏矩形写回、笔画光栅化
    ├─ js/prefs.js     首选项（localStorage）与会话（IndexedDB 优先）
@@ -22,10 +23,11 @@ index.html  ──  DOM 契约（工具条 / 选项栏 / 画布 / 右侧面板 /
    ├─ js/ai.js        本地 AI：onnxruntime-web + u2netp，WebGPU→WASM 降级
    ├─ js/plugin.js    扩展：插件注册表 + 脚本引擎（new Function）
    ├─ js/extras.js    功能中心：证件照 / 切图 / 水印 / 压缩 / 社交尺寸…
+   ├─ js/update.js    更新检查：读 GitHub Releases 最新 tag、6 小时缓存、离线静默
    └─ js/ui.js        应用层：菜单、面板、对话框、快捷键、渲染循环、命令分发
 ```
 
-加载顺序写在 `index.html` 底部（14 个 `<script>`），`test.html` 复用前 12 个（不含 `ui.js`）——**这是刻意的**：引擎必须能在没有 UI 的情况下被断言。
+加载顺序写在 `index.html` 底部（16 个 `<script>`），`test.html` 复用前 14 个（不含 `ui.js`）——**这是刻意的**：引擎必须能在没有 UI 的情况下被断言；UI 层由 `uismoke.html`（主结构）与 `uicheck.html`（逐项点击 136 项）覆盖。
 
 ---
 

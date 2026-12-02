@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- tests: 87 -->
+<!-- tests: 88 -->
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
@@ -17,6 +17,7 @@
 <h1>Aurora 引擎自检（core / adjust / paint / extras）</h1>
 <div id="out"></div>
 <script src="js/core.js"></script>
+  <script src="js/version.js"></script>
   <script src="js/color.js"></script>
   <script src="js/float.js"></script>
   <script src="js/prefs.js"></script>
@@ -27,6 +28,7 @@
 <script src="js/ai.js"></script>
 <script src="js/plugin.js"></script>
 <script src="js/extras.js"></script>
+<script src="js/update.js"></script>
 <script>
 (async function () {
   const A = window.Aurora, U = A.util, P = A.Paint, AD = A.Adjust, S = A.State;
@@ -1174,6 +1176,27 @@
         '单卷=' + r9.parts + '（' + r9.count + ' 个） 多卷=' + many9.parts + '（' + many9.count + ' 个）');
     } catch (e) {
       log('批量分卷 ZIP', false, e.message);
+    }
+
+    /* ---------- 65 版本号与更新检查（离线可测） ---------- */
+    try {
+      const UP = A.Update;
+      const newer = UP.isNewer('2.99.0', '2.37.0');
+      const same = UP.isNewer('2.37.0', '2.37.0');
+      const patch = UP.isNewer('v2.37.1', '2.37.0');
+      const older = UP.isNewer('2.36.9', '2.37.0');
+      const ver = typeof A.version === 'function' ? A.version() : '';
+      const matches = ver === String(A.VERSION);
+      /* 写一条 99.0.0 的缓存 → check() 命中缓存、不发网络请求 */
+      localStorage.setItem(UP.cacheKey, JSON.stringify({ at: Date.now(), latest: '99.0.0', url: 'https://example.invalid/x' }));
+      const r = await UP.check();
+      const cachedOk = r.ok && r.cached && r.latest === '99.0.0' && r.hasUpdate === true;
+      UP.clearCache();
+      const gone = localStorage.getItem(UP.cacheKey) === null;
+      log('版本号与更新检查', newer && !same && patch && !older && matches && cachedOk && gone,
+        '版本=' + ver + ' 命中缓存=' + r.cached + ' 新版本判定=' + r.hasUpdate + ' 清缓存=' + gone);
+    } catch (e) {
+      log('版本号与更新检查', false, e.message);
     }
   } catch (e) {
     log('未捕获异常：' + e.message, false, String(e.stack || '').split('\n')[1] || '');

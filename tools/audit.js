@@ -13,6 +13,7 @@ const add = (k, v) => rows.push([k, String(v)]);
 const pkg = JSON.parse(read('package.json'));
 const patch = read('tools/patch-exe.mjs');
 const extras = read('js/extras.js');
+const versionJs = read('js/version.js');
 const readme = read('README.md');
 const sed = fs.readFileSync(path.join(root, 'installer/aurora.sed'), 'latin1');
 const inst = fs.readFileSync(path.join(root, 'installer/install.cmd'), 'latin1');
@@ -29,7 +30,8 @@ const patchReadsPkg = /package\.json/.test(patch) && /VERSION/.test(patch);
 const patchVer = patchReadsPkg
   ? version
   : (patchNum ? patchNum.split(',').map((x) => x.trim()).join('.') : '');
-const extrasVer = (extras.match(/v(\d+\.\d+\.\d+)/) || [])[1];
+const extrasVer = (extras.match(/v(\d+\.\d+\.\d+)(?= ·)/) || [])[1]
+  || (versionJs.match(/A\.VERSION = '([\d.]+)'/) || [])[1];
 const readmeLine = (readme.split('\n').find((l) => l.includes('真正的桌面应用')) || '');
 const readmeVer = (readmeLine.match(/v(\d+\.\d+\.\d+)/) || [])[1];
 const readmeTests = (readme.match(/\*\*(\d+) \/ (\d+) /) || []).slice(1).join('/');

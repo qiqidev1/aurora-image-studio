@@ -27,7 +27,12 @@
       + '<div class="drawer-body">' + html + '</div>';
     el.hidden = false;
     el.querySelector('[data-x="close"]').onclick = E.close;
-    if (setup) requestAnimationFrame(() => setup(el.querySelector('.drawer-body')));
+    if (setup) requestAnimationFrame(() => {
+      /* 面板可能在这一帧之前就被关掉了（用户点 ✕ 很快），此时 body 不存在，直接跳过 */
+      const body = el.querySelector('.drawer-body');
+      if (!body || el.hidden) return;
+      try { setup(body); } catch (err) { console.warn('[extras] 面板初始化失败：' + title, err); }
+    });
     return el;
   }
   E.close = function () {
@@ -548,7 +553,7 @@
       case 'actions': return actionsPanel();
       case 'scripts': return scriptsPanel();
       case 'about': return aboutPanel();
-      case 'enhance': return enhanceNow();
+      case 'enhance': return enhancePanel();
       default: return center();
     }
   };
@@ -1194,6 +1199,60 @@
     return null;
   }
 
+  /* 一键增强面板：强度 + 清晰度 + USM 锐化，可先看效果再决定 */
+  function enhancePanel() {
+    const html = ''
+      + '<div class="form">'
+      + '<label>强度</label><select id="ehLevel">'
+      + '<option value="light">轻微 · 只拉伸色阶</option>'
+      + '<option value="mid" selected>适中 · 色阶 + 清晰度</option>'
+      + '<option value="strong">强 · 色阶 + 清晰度 + 锐化</option>'
+      + '</select>'
+      + '<label>清晰度</label><div class="opt"><input id="ehClarity" type="range" min="0" max="150" value="45"><span class="val" id="ehClarityV">45</span></div>'
+      + '<label>锐化</label><div class="opt"><input id="ehSharp" type="range" min="0" max="300" value="80"><span class="val" id="ehSharpV">80</span></div>'
+      + '</div>'
+      + '<div class="row"><button type="button" class="primary" id="ehGo">应用到当前图层</button></div>'
+      + '<div class="drawer-note">自动拉伸色阶、提饱和，再按上面的量做局部对比与 USM 锐化。只作用于当前图层，撤销一次即可回到原样。</div>';
+    mount('一键增强', html, (body) => {
+      const lv = body.querySelector('#ehLevel');
+      const cl = body.querySelector('#ehClarity'), clv = body.querySelector('#ehClarityV');
+      const sh = body.querySelector('#ehSharp'), shv = body.querySelector('#ehSharpV');
+      cl.addEventListener('input', () => { clv.textContent = cl.value; });
+      sh.addEventListener('input', () => { shv.textContent = sh.value; });
+      const sync = () => {
+        const strong = lv.value === 'strong';
+        cl.disabled = lv.value === 'light';
+        sh.disabled = !strong;
+        clv.textContent = cl.disabled ? '—' : cl.value;
+        shv.textContent = sh.disabled ? '—' : sh.value;
+      };
+      lv.addEventListener('change', sync);
+      sync();
+      body.querySelector('#ehGo').onclick = () => {
+        const d = doc();
+        if (!d) { toast('先打开一张图片', 'warn'); return; }
+        const layer = d.active();
+        if (!layer || layer.type === 'adjust') { toast('请先选一个像素图层', 'warn'); return; }
+        const ok = A.Adjust.autoEnhance(d);
+        let extra = 0;
+        if (lv.value !== 'light') {
+          A.Adjust.applyCanvas(layer.canvas, 'clarity', { amount: +cl.value, radius: 18 });
+          extra++;
+        }
+        if (lv.value === 'strong' && +sh.value > 0) {
+          A.Adjust.applyCanvas(layer.canvas, 'sharpen', { amount: +sh.value, radius: 2, threshold: 0 });
+          extra++;
+        }
+        if (extra) {
+          layer.markDirty();
+          d.invalidate();
+          A.bus.emit('layers', d);
+        }
+        toast(ok || extra ? '已增强（' + (ok ? '色阶' : '色阶未变') + (extra ? ' + ' + extra + ' 步微调' : '') + '）' : '这张图已经很好，无需增强', ok || extra ? 'ok' : 'warn');
+      };
+    });
+  }
+
   /* ================= 脚本与插件 ================= */
   function scriptsPanel() {
     const P = A.Script;
@@ -1297,7 +1356,7 @@
     const html = ''
       + '<div class="drawer-note" style="border-style:solid">'
       + '<b style="font-size:13px">Aurora Image Studio · 极光图像</b><br>'
-      + 'v2.37.0 · 纯本地运行 · 无账号 · 无订阅 · 无广告 · 无遥测'
+      + 'v' + ((A.version && A.version()) || A.VERSION || '—') + ' · 纯本地运行 · 无账号 · 无订阅 · 无广告 · 无遥测'
       + '</div>'
       + '<h4 class="sec">Photoshop 订阅功能 → 这里全部免费</h4>'
       + '<ul class="ticks">'
@@ -1338,9 +1397,26 @@
       + '<li>批量处理单张像素上限（默认 80MP），超限跳过并写明原因，逐张释放画布内存</li>'
       + '<li>批量输出分卷 ZIP：边处理边分卷（默认每卷 150MB），多卷依次下载</li>'
       + '<li>降采样预览也会画图层样式（投影/发光/描边按比例缩放）</li>'
+      + '<li>检查更新：读 GitHub Releases 比对版本，有新版给出下载页入口（可关，离线静默）</li>'
+      + '<li>全量点击检查：112 条菜单命令 + 22 工具 + 16 个功能面板逐条点开验证，防「点不开」</li>'
       + '</ul>'
       + '<div class="drawer-note">路线图：CMYK 导出、插件市场、HEIF/AVIF 导出、浮点 16 位编辑管线。'
-      + '<br><br>说明：Aurora 是独立实现，不包含也不修改 Adobe 的任何代码；"解锁 PS 会员功能"指的是在本软件里不设付费墙，而不是破解 Adobe 账号。</div>';
+      + '<br><br>说明：Aurora 是独立实现，不包含也不修改 Adobe 的任何代码；"解锁 PS 会员功能"指的是在本软件里不设付费墙，而不是破解 Adobe 账号。</div>'
+      + '<div class="row" style="display:flex;gap:8px;margin-top:10px">'
+      + '<button class="btn" data-checkupd type="button">检查更新</button>'
+      + '<button class="btn ghost" data-openrepo type="button">打开 GitHub 仓库</button>'
+      + '</div>'
+      + '<div class="hint" data-updline style="font-size:11px;margin-top:8px">当前 v' + ((A.version && A.version()) || A.VERSION || '—') + '；检查更新只读版本号，不会自动下载或安装。</div>';
     mount('关于 Aurora', html, null);
+    const b = document.querySelector('#extras [data-checkupd]');
+    if (b) b.onclick = () => {
+      if (!A.Update) { A.bus.emit('toast', '更新模块未加载', 'err'); return; }
+      A.Update.checkAndReport({ force: true });
+    };
+    const r = document.querySelector('#extras [data-openrepo]');
+    if (r) r.onclick = () => {
+      const url = 'https://github.com/' + ((A.Update && A.Update.repo) || 'qiqidev1/aurora-image-studio');
+      try { window.open(url, '_blank', 'noopener'); } catch (e) { /* 允许被拦 */ }
+    };
   }
 })(window);

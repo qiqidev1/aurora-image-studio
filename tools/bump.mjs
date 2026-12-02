@@ -36,7 +36,12 @@ pe = pe.replace(/setProductVersion\([^)]*\)/, 'setProductVersion(' + four + ')')
 pe = pe.replace(/'(\d+\.\d+\.\d+\.\d+)'/g, "'" + next + '.0' + "'");
 write('tools/patch-exe.mjs', pe);
 
-/* 关于页 */
+/* 版本号单一来源 js/version.js */
+let vf = read('js/version.js');
+vf = vf.replace(/A\.VERSION = '[\d.]+';/, "A.VERSION = '" + next + "';");
+write('js/version.js', vf);
+
+/* 关于页（历史模板里可能仍是硬写的 vX.Y.Z；version.js 就位后此处只在兜底字符串上生效） */
 let ex = read('js/extras.js');
 ex = ex.replace(/v\d+\.\d+\.\d+(?= ·)/, 'v' + next);
 write('js/extras.js', ex);
@@ -59,6 +64,14 @@ rm = rm.replace(/Aurora-Setup-[\d.]+\.exe/g, 'Aurora-Setup-' + next + '.exe');
 rm = rm.replace(/内含 [\d.]+ 绿色版/, '内含 ' + next + ' 绿色版');
 if (tests) rm = rm.replace(/\*\*\d+ \/ \d+ 通过\*\*/, '**' + tests + ' 通过**');
 write('README.md', rm);
+
+/* 自检项数标记：test.html 顶部 <!-- tests: N --> 是 lint/audit 的单一来源 */
+if (tests) {
+  const n = String(tests).split('/')[0].trim();
+  let th = read('test.html');
+  th = th.replace(/<!--\s*tests:\s*\d+\s*-->/, '<!-- tests: ' + n + ' -->');
+  write('test.html', th);
+}
 
 console.log('bump ' + old + ' -> ' + next + (tests ? '，自检 ' + tests : ''));
 console.log('changed: ' + changes.join(', '));

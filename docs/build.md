@@ -195,7 +195,8 @@ Release 说明模板在 `docs/dev.md` 末尾；上传完成后回到 `releases/l
 ## 8. 发布前检查清单
 
 - [ ] `npm run verify` 全绿
-- [ ] `test.html` 87/87（改动过引擎则必须亲眼看一遍）
+- [ ] `test.html` 88/88（改动过引擎则必须亲眼看一遍）
+- [ ] `uicheck.html` 136/136（改动过菜单/面板/对话框则必须跑）
 - [ ] `uismoke.html` 10/10（改动过 UI 则必须）
 - [ ] `package.json` / 关于页 / 安装脚本 / README 版本一致（audit 已核对）
 - [ ] `CHANGELOG.md` 写了这一版

@@ -652,6 +652,7 @@
         { t: 'ICC 配置与打样纸张…', cmd: 'view.proof' },
         { t: '标尺', sc: 'Ctrl+R', cmd: 'view.rulers' },
         { t: '命令面板…', sc: 'Ctrl+K', cmd: 'view.palette' },
+        { t: '检查更新…', cmd: 'help.update' },
         { t: '切换外观（深色 / 浅色 / 自动）', cmd: 'view.theme' }
       ]
     },
@@ -825,6 +826,7 @@
       + '<label style="display:flex;align-items:center;justify-content:space-between;gap:10px"><span>预览像素上限（百万，超过则降采样）</span><input id="prefMP" type="number" min="4" max="400" value="' + p.previewMaxMP + '" style="width:110px"></label>'
       + '<label style="display:flex;align-items:center;justify-content:space-between;gap:10px"><span>笔迹防抖（0=跟手，0.9=最平滑）</span><input id="prefSmooth" type="number" min="0" max="0.9" step="0.05" value="' + p.brushSmooth + '" style="width:110px"></label>'
       + '<label style="display:flex;align-items:center;justify-content:space-between;gap:10px"><span>删除图层前确认</span><input id="prefConfirm" type="checkbox"' + (p.confirmDelete ? ' checked' : '') + ' style="width:auto"></label>'
+      + '<label style="display:flex;align-items:center;justify-content:space-between;gap:10px"><span>启动时检查更新（只读版本号，失败静默）</span><input id="prefUpd" type="checkbox"' + (p.checkUpdateOnStart ? ' checked' : '') + ' style="width:auto"></label>'
       + '</div>'
       + '<div class="hint full">首选项保存在本机；自动保存走 IndexedDB（单文档 24MB 以内），没有 IndexedDB 时回落 localStorage（3.2MB 以内）。可在「文件 → 恢复上次自动保存」找回。</div>';
     askDialog('首选项', body, [
@@ -838,6 +840,7 @@
           A.Prefs.set('previewMaxMP', Math.max(4, Math.min(400, parseInt(body.querySelector('#prefMP').value, 10) || 40)));
           A.Prefs.set('brushSmooth', Math.max(0, Math.min(0.9, parseFloat(body.querySelector('#prefSmooth').value) || 0)));
           A.Prefs.set('confirmDelete', !!body.querySelector('#prefConfirm').checked);
+          A.Prefs.set('checkUpdateOnStart', !!body.querySelector('#prefUpd').checked);
           if (D()) D().invalidate();
           toast('首选项已保存', 'ok');
         }
@@ -954,20 +957,33 @@
     wrap.innerHTML = '<label>格式</label><select id="exFmt"><option value="image/png">PNG（无损 / 透明）</option><option value="png16">PNG · 16 位/通道（印刷交付）</option><option value="tiff">TIFF · CMYK（印前交付）</option><option value="tiff16">TIFF · 16 位 RGB（带 sRGB ICC）</option><option value="image/jpeg">JPG（体积小）</option><option value="image/webp">WebP（现代格式）</option><option value="image/avif">AVIF（体积最小，受内核支持限制）</option></select>' +
       '<label>质量</label><div class="opt"><input id="exQ" type="range" min="40" max="100" value="92"><span class="val" id="exQv">92</span></div>' +
       '<label>文件名</label><input type="text" id="exName" value="' + esc(d.name || '未命名') + '">' +
+      '<div class="hint full" id="exFinal">—</div>' +
       '<div class="hint full">导出当前合成结果（含图层、蒙版、调整图层）；JPG 会用白底填充透明区域。</div>';
     const fmtSel = wrap.querySelector('#exFmt'), q = wrap.querySelector('#exQ'), qv = wrap.querySelector('#exQv');
+    const nameInput = wrap.querySelector('#exName'), finalHint = wrap.querySelector('#exFinal');
+    const extOf = (type) => (type === 'image/png' || type === 'png16' ? '.png'
+      : (type === 'tiff' || type === 'tiff16' ? '.tif'
+        : (type === 'image/jpeg' ? '.jpg' : (type === 'image/avif' ? '.avif' : '.webp'))));
+    const baseName = () => (nameInput.value || '未命名').replace(/[\\/:*?"<>|]+/g, '_');
+    const paintFinal = () => {
+      if (!finalHint) return;
+      finalHint.textContent = '将保存为 ' + baseName() + extOf(fmtSel.value);
+    };
     q.addEventListener('input', () => { qv.textContent = q.value; });
+    nameInput.addEventListener('input', paintFinal);
     fmtSel.addEventListener('change', () => {
       const v = fmtSel.value;
       const lossy = v === 'image/jpeg' || v === 'image/webp' || v === 'image/avif';
       q.disabled = !lossy;
       qv.textContent = lossy ? q.value : '—';
+      paintFinal();
     });
+    paintFinal();
     askDialog('导出图像', wrap, [{ label: '取消' }, {
       label: '导出', primary: true, onClick: () => {
         const type = fmtSel.value;
-        const ext = type === 'image/png' ? '.png' : (type === 'png16' ? '.png' : (type === 'tiff' || type === 'tiff16' ? '.tif' : (type === 'image/jpeg' ? '.jpg' : (type === 'image/avif' ? '.avif' : '.webp'))));
-        const name = ($('#exName').value || '未命名').replace(/[\\/:*?"<>|]+/g, '_');
+        const ext = extOf(type);
+        const name = baseName();
         let c = U.copyCanvas((d.floatRender && A.Float) ? A.Float.render(d, true) : d.ensureRender());
         if (type === 'image/jpeg') {
           const t = U.canvas(c.width, c.height), x = t.getContext('2d');
@@ -2473,6 +2489,10 @@
         E.open(cmd.slice(7));
         break;
       case 'help.shortcuts': E.open('shortcuts'); break;
+      case 'help.update':
+        if (!A.Update) toast('更新模块未加载', 'err');
+        else A.Update.checkAndReport({ force: true });
+        break;
       case 'help.about': E.open('about'); break;
       default:
         if (cmd && cmd.indexOf('tool.') === 0) { useTool(cmd.slice(5)); break; }
@@ -2950,7 +2970,7 @@
       order: orderDraft.slice()
     });
     let orderDraft = (Array.isArray(base.order) ? base.order.slice() : DEFAULT_FX.slice());
-    const orderBox = $('#fxOrder');
+    const orderBox = body.querySelector('#fxOrder');
     const orderIds = { shadow: 'ShadowOn', glow: 'GlowOn', stroke: 'StrokeOn', innerShadow: 'InnerOn', bevel: 'BevelOn', colorOverlay: 'ColorOn', patternOverlay: 'PatOn', gradientOverlay: 'GradOn' };
     const paintOrder = () => {
       orderBox.innerHTML = '';
@@ -2974,12 +2994,17 @@
       paintOrder();
       current = read(); apply(current);
     };
-    $('#fxUp').onclick = () => moveOrder(-1);
-    $('#fxDown').onclick = () => moveOrder(1);
+    /* 注意：body 这时还没挂到 document 上，必须用 body.querySelector，不能全局 $() */
+    const fxUpBtn = body.querySelector('#fxUp');
+    const fxDownBtn = body.querySelector('#fxDown');
+    if (fxUpBtn) fxUpBtn.onclick = () => moveOrder(-1);
+    if (fxDownBtn) fxDownBtn.onclick = () => moveOrder(1);
     orderDraft = orderDraft.concat(DEFAULT_FX.filter((k) => orderDraft.indexOf(k) < 0));
     paintOrder();
-    $('#fxGradStyle').value = base.gradientOverlay.style || 'linear';
-    $('#fxPatKind').value = base.patternOverlay.kind || 'stripe';
+    const gradSel = body.querySelector('#fxGradStyle');
+    const patSel = body.querySelector('#fxPatKind');
+    if (gradSel) gradSel.value = base.gradientOverlay.style || 'linear';
+    if (patSel) patSel.value = base.patternOverlay.kind || 'stripe';
     let current = U.clone(base);
     let committed = false;
     const apply = (v) => { l.effects = v; l.markDirty(); d.invalidate(); A.bus.emit('layers', d); };
@@ -3176,7 +3201,21 @@
     updateStatus();
     requestAnimationFrame(frame);
     setTimeout(() => { if (!S.docs.length) sampleDoc(); }, 80);
+    // 启动静默检查更新：只在真发现新版本时提示一句，失败/离线什么都不说
+    if (A.Prefs.get('checkUpdateOnStart') && A.Update && !/uicheck|uismoke/.test(location.search)) {
+      setTimeout(() => { A.Update.silent().catch(() => {}); }, 2500);
+    }
   }
+
+  /* 对外驱动口：uicheck.html（全量点击）与 uismoke.html（UI 冒烟）用它，
+     同时也是「命令面板」与插件调用 UI 的稳定入口。 */
+  A.UI = {
+    run,
+    menus: MENUS,
+    dialog: askDialog,
+    closeModals: () => { $$('#modals .modal').forEach((m) => m.remove()); },
+    openFeatures: (kind) => E.open(kind || 'center')
+  };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();

@@ -18,7 +18,8 @@
     confirmDelete: true,
     brushSmooth: 0.35,
     previewMaxMP: 40,
-    batchMaxMP: 80
+    batchMaxMP: 80,
+    checkUpdateOnStart: true
   };
   let cache = null;
 

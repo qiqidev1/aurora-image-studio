@@ -26,8 +26,9 @@ npm install
 ```
 aurora/
   index.html          主界面（严格按顺序加载 js/*）
-  test.html           引擎自检（87 项，纯浏览器跑）
+  test.html           引擎自检（88 项，纯浏览器跑）
   uismoke.html        UI 冒烟（同源 iframe 驱动 index.html）
+  uicheck.html        全量点击检查（112 条菜单命令 + 22 工具 + 16 面板 + 4 组对话框，共 136 项）
   gpu-probe.html      WebGPU/WASM 推理探针
   js/core.js          Doc / Layer / 画布工具 / PNG16 / TIFF / ICC 等底层
   js/adjust.js        15 类调整（含 Camera Raw、曲线、色阶）
@@ -74,7 +75,8 @@ npm run verify     # audit + lint，提交前跑
 
 | 入口 | 覆盖 | 跑法 |
 | --- | --- | --- |
-| `test.html` | 引擎层 87 项：像素、调整、PSD、AI、浮点、批量、动作、首选项、CSP 下的脚本执行 | 打开页面，等 AI 项跑完（约 5–15 秒），页面底部显示 `N / N 通过` |
+| `test.html` | 引擎层 88 项：像素、调整、PSD、AI、浮点、批量、动作、首选项、CSP 下的脚本执行 | 打开页面，等 AI 项跑完（约 5–15 秒），页面底部显示 `N / N 通过` |
+| `uicheck.html` | 全量点击：112 条菜单命令 + 22 工具 + 16 功能面板 + 4 组对话框，逐条点开/关闭，报告「点不开 / 抛异常 / 关不掉 / 超时」 | 打开页面，等顶部出现「通过 N · 失败 N」 |
 | `uismoke.html` | UI 层：启动、工具栏 22 键、菜单 9 项、首选项对话框、B/E/T 工具栏、历史面板、导出对话框 | 打开页面，等 iframe 里应用初始化完 |
 | `gpu-probe.html` | 本机 WebGPU 可用性与 ORT 两个后端 | 打开即跑，看两行 `session OK` |
 | `node tools/audit.js` | 版本一致性、语法、导出符号、DOM id、存储键、脚本顺序 | CLI |

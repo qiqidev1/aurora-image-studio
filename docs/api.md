@@ -256,6 +256,41 @@ await A.Session.clear()
 
 ---
 
+## `A.version` / `A.Update` — 版本与更新（`js/version.js`、`js/update.js`）
+
+```js
+A.VERSION              // 构建期写死的版本号（'2.38.0'）
+A.version()            // 桌面版优先返回 exe 真实版本（preload 注入），网页版回落 A.VERSION
+
+A.Update.repo          // 'qiqidev1/aurora-image-studio'
+A.Update.page          // 仓库地址
+A.Update.current()     // 当前版本（同 A.version()）
+A.Update.isNewer(a, b) // a 是否比 b 新（逐段数值比较，缺段补 0）
+await A.Update.check({ force })   // → { ok, current, latest, hasUpdate, body, url, cached?, error? }
+A.Update.report(r)                // 把结果渲染成对话框（打开下载页 / 关闭）
+await A.Update.checkAndReport({ force })
+A.Update.silent()                 // 启动时静默检查：只在新版本时 toast
+A.Update.clearCache()             // 清掉 aurora.update.v1 缓存
+```
+
+检查逻辑：`GET https://api.github.com/repos/<repo>/releases/latest` → `tag_name` 去掉前缀 `v` 与本地版本比较；`AbortController` 8 秒超时；结果写 `localStorage['aurora.update.v1']`（TTL 6 小时）；离线、限流、404 都返回 `{ ok:false, error }` 而不抛异常，调用方按需决定是否提示。
+
+---
+
+## `A.UI` — 界面驱动出口（`js/ui.js`）
+
+```js
+A.UI.run(cmd)            // 执行任意菜单命令（'file.new' / 'adjust.brightness' …）
+A.UI.menus               // 菜单表（MENUS），含每条命令的 cmd 与快捷键
+A.UI.dialog(title, node|html, buttons, opts)   // 同 askDialog
+A.UI.closeModals()
+A.UI.openFeatures(kind)  // 打开功能中心某个卡片
+```
+
+给自动化测试与插件用：`uicheck.html` 就是靠它逐条点开全部命令的。
+
+---
+
 ## 事件总线频道
 
 | 频道 | 何时触发 | 典型订阅方 |

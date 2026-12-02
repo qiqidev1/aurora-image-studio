@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' blob: data:; frame-src 'self'">
+<title>Aurora 全量点击检查</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; padding: 18px 22px 40px; background: #141414; color: #dcdcdc;
+         font: 13px/1.55 ui-monospace, "Cascadia Mono", Consolas, monospace; }
+  h1 { font: 600 16px/1.4 "Segoe UI", sans-serif; margin: 0 0 4px; }
+  .sub { color: #8b8b8b; font: 12px/1.6 "Segoe UI", sans-serif; margin-bottom: 12px; }
+  #bar { font: 600 13px/1.6 "Segoe UI", sans-serif; padding: 8px 12px; border-radius: 6px;
+         background: #1f1f1f; border: 1px solid #2c2c2c; margin-bottom: 12px; }
+  #bar.done { background: #17251b; border-color: #2c4a33; color: #86d99b; }
+  table { border-collapse: collapse; width: 100%; font-size: 12px; }
+  th, td { text-align: left; padding: 3px 8px; border-bottom: 1px solid #262626; vertical-align: top; }
+  th { color: #9a9a9a; font-weight: 600; position: sticky; top: 0; background: #141414; }
+  td.r { width: 62px; white-space: nowrap; font-weight: 700; }
+  .ok { color: #6fd08a; } .bad { color: #ff6b6b; } .warn { color: #e0a13a; }
+  .dim { color: #777; }
+  iframe { position: absolute; left: -4200px; top: 0; width: 1440px; height: 900px; opacity: 0; border: 0; }
+</style>
+</head>
+<body>
+<h1>Aurora 全量点击检查</h1>
+<div class="sub">把 index.html 装进同源 iframe，逐条点开菜单 / 工具 / 功能中心 / 对话框，记录「点不开、抛异常、关不掉、卡住」。</div>
+<div id="bar">准备中…</div>
+<div id="wrap"><table><thead><tr><th>类别</th><th>项目</th><th class="r">结果</th><th class="r">耗时</th><th>备注</th></tr></thead><tbody id="rows"></tbody></table></div>
+<iframe id="app" src="index.html?uicheck=1" title="Aurora"></iframe>
+
+<script>
+(function () {
+  const frame = document.getElementById('app');
+  const tbody = document.getElementById('rows');
+  const bar = document.getElementById('bar');
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const state = { pass: 0, fail: 0, warn: 0, slowest: 0, exceptions: [], fails: [] };
+
+  function row(cat, name, ok, extra, ms) {
+    const tr = document.createElement('tr');
+    const tag = ok === true ? 'PASS' : (ok === 'warn' ? 'WARN' : 'FAIL');
+    const cls = ok === true ? 'ok' : (ok === 'warn' ? 'warn' : 'bad');
+    tr.innerHTML = '<td class="dim">' + esc(cat) + '</td><td>' + esc(name) + '</td>'
+      + '<td class="r ' + cls + '">' + tag + '</td>'
+      + '<td class="r dim">' + (ms == null ? '' : ms + 'ms') + '</td>'
+      + '<td class="dim">' + esc(extra || '') + '</td>';
+    tbody.appendChild(tr);
+    if (ok === true) state.pass++;
+    else if (ok === 'warn') state.warn++;
+    else { state.fail++; state.fails.push(cat + ' · ' + name + (extra ? '：' + extra : '')); }
+  }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+  function progress(text) { bar.textContent = text; }
+
+  function waitReady() {
+    return new Promise((resolve, reject) => {
+      let n = 0;
+      const t = setInterval(() => {
+        let w = null, d = null;
+        try { w = frame.contentWindow; d = w && w.document; } catch (e) { /* 跨源过渡期 */ }
+        const ready = !!(w && w.Aurora && w.Aurora.UI && d && d.querySelectorAll('#toolrail button').length >= 20);
+        if (ready) { clearInterval(t); resolve(w); }
+        else if (++n > 400) { clearInterval(t); reject(new Error('应用 40 秒内没有就绪（工具栏按钮不足 20 个）')); }
+      }, 100);
+    });
+  }
+
+  /* 拦掉会弹系统对话框 / 真下载 / 开新窗口的动作，只记录命中次数 */
+  function instrument(w) {
+    const hits = { filePick: 0, download: 0, open: 0 };
+    try {
+      const IC = w.HTMLInputElement.prototype, oc = IC.click;
+      IC.click = function () {
+        if (this.type === 'file') { hits.filePick++; return; }
+        return oc.call(this);
+      };
+    } catch (e) { /* 忽略 */ }
+    try {
+      const AC = w.HTMLAnchorElement.prototype, oac = AC.click;
+      AC.click = function () {
+        if (this.download || /^blob:/i.test(String(this.href || ''))) { hits.download++; return; }
+        return oac.call(this);
+      };
+    } catch (e) { /* 忽略 */ }
+    try { w.open = function () { hits.open++; return null; }; } catch (e) { /* 忽略 */ }
+    return hits;
+  }
+
+  async function snapshot(w, cmd) {
+    const t0 = performance.now();
+    let err = null;
+    const before = (w.__errs || []).length;
+    try {
+      const r = w.Aurora.UI.run(cmd);
+      if (r && typeof r.then === 'function') await r;
+    } catch (e) { err = e; }
+    /* 等弹窗、抽屉或命令面板出现（异步命令最多等 400ms；检查更新要等网络） */
+    let opened = false;
+    const tries = cmd === 'help.update' ? 24 : 8;
+    for (let i = 0; i < tries; i++) {
+      if (hasOpenUi(w)) { opened = true; break; }
+      await sleep(cmd === 'help.update' ? 450 : 50);
+    }
+    const ms = Math.round(performance.now() - t0);
+    const closed = closeAll(w);
+    const newErrs = (w.__errs || []).slice(before);
+    const notes = [];
+    if (opened) notes.push('弹窗已关');
+    if (closed === false) notes.push('关不掉（已强清）');
+    if (newErrs.length) notes.push('异步错误：' + newErrs.join(' | '));
+    return { err, opened, closed, ms, notes, newErrs };
+  }
+  function isDrawerOpen(w) {
+    const el = w.document.getElementById('extras');
+    return !!(el && !el.hidden && el.innerHTML);
+  }
+  /* 命令面板（Ctrl+K）挂在 body 上的 .cmdk，既不是弹窗也不是抽屉 */
+  function isCmdkOpen(w) {
+    return !!w.document.querySelector('.cmdk');
+  }
+  function hasOpenUi(w) {
+    return !!w.document.querySelectorAll('#modals .modal').length || isDrawerOpen(w) || isCmdkOpen(w);
+  }
+  function closeAll(w) {
+    const d = w.document;
+    let ok = true;
+    d.querySelectorAll('#modals .modal').forEach((m) => {
+      const x = m.querySelector('.dlg-head .x');
+      if (x) x.click(); else m.remove();
+    });
+    if (d.querySelectorAll('#modals .modal').length) {
+      ok = false;
+      try { w.Aurora.UI.closeModals(); } catch (e) { /* 忽略 */ }
+    }
+    if (isDrawerOpen(w)) {
+      try { w.Aurora.Extras.close(); } catch (e) { ok = false; }
+    }
+    const cm = d.querySelector('.cmdk');
+    if (cm) {
+      /* 点遮罩本身即可关闭；不走键盘事件，避免依赖焦点 */
+      try {
+        cm.dispatchEvent(new w.PointerEvent('pointerdown', { bubbles: true, clientX: 2, clientY: 2 }));
+      } catch (e) { /* 忽略 */ }
+      if (d.querySelector('.cmdk')) cm.remove();
+      if (d.querySelector('.cmdk')) ok = false;
+    }
+    return ok;
+  }
+  function ensureDoc(w) {
+    try {
+      const docs = w.Aurora.State.docs;
+      if (!docs.length || !docs[docs.length - 1] || !docs[docs.length - 1].layers.length) {
+        w.Aurora.UI.run('file.sample');
+      }
+    } catch (e) { /* 忽略 */ }
+  }
+
+  /* 必须能打开界面的命令（其余命令只要求「不抛异常」）；
+     extras.enhance 是一键优化动作、本就不开面板，单独排除 */
+  const MUST_OPEN = [
+    /^file\.new$/, /^file\.exportAs$/, /^file\.restoreAuto$/, /^edit\.prefs$/,
+    /^image\.size$/, /^image\.canvasSize$/, /^layer\.style$/, /^select\.(feather|grow|shrink)$/,
+    /^view\.proof$/, /^view\.palette$/, /^help\.(shortcuts|about|update)$/,
+    /^adjust\./, /^filter\.(?!auto$)/, /^extras\.(?!enhance$)/
+  ];
+  const mustOpen = (cmd) => MUST_OPEN.some((re) => re.test(cmd));
+
+  async function main() {
+    let w;
+    try {
+      w = await waitReady();
+    } catch (e) {
+      progress('失败：' + e.message);
+      row('启动', '载入 index.html', false, e.message);
+      return finish();
+    }
+    w.__errs = [];
+    const brief = (x) => {
+      const m = (x && (x.message || String(x))) || '未知';
+      const st = x && x.stack ? String(x.stack).split('\n').slice(0, 4).join(' | ') : '';
+      return st ? m + ' @@ ' + st.replace(/\s+/g, ' ') : m;
+    };
+    w.addEventListener('error', (e) => w.__errs.push('error: ' + brief(e.error || e.message || '未知')));
+    w.addEventListener('unhandledrejection', (e) => {
+      w.__errs.push('reject: ' + brief(e.reason));
+    });
+    const hits = instrument(w);
+    row('启动', '应用就绪', true, '标题=' + w.document.title);
+    progress('扫描菜单与工具栏…');
+
+    /* ---------- 1 工具栏：22 个工具逐个点 ---------- */
+    const toolBtns = [...w.document.querySelectorAll('#toolrail button')];
+    let toolBad = [];
+    for (const b of toolBtns) {
+      const name = b.title || b.dataset.tool || (b.textContent.trim() || '?');
+      try {
+        b.click();
+        await sleep(16);
+        const on = b.classList.contains('active') || b.getAttribute('aria-pressed') === 'true';
+        const opts = w.document.querySelector('#optionsbar');
+        const filled = !!(opts && opts.children.length);
+        if (!on || !filled) toolBad.push(name + (!on ? '（未激活）' : '（选项栏空）'));
+      } catch (e) { toolBad.push(name + '（' + e.message + '）'); }
+    }
+    row('工具', '工具栏 ' + toolBtns.length + ' 个工具逐个点击', toolBad.length === 0,
+      toolBad.length ? toolBad.join('、') : '全部激活且选项栏有内容');
+    progress('逐条执行菜单命令…');
+
+    /* ---------- 2 菜单命令全量 ---------- */
+    const cmds = [];
+    w.document.querySelectorAll('#menus .mi[data-cmd]').forEach((el) => {
+      const c = el.dataset.cmd;
+      if (c && cmds.indexOf(c) < 0) cmds.push(c);
+    });
+    /* 危险的放最后，避免把后续命令要用的文档搞没 */
+    const risky = /^(file\.close|image\.trim|layer\.(flatten|mergeVisible)|image\.cropSel)$/;
+    cmds.sort((a, b) => (risky.test(a) ? 1 : 0) - (risky.test(b) ? 1 : 0));
+
+    const bad = [];
+    for (const cmd of cmds) {
+      ensureDoc(w);
+      if (cmd === 'file.restoreAuto') {
+        /* 没有自动保存快照时它只会 toast，先造一个快照让对话框真的能弹出来 */
+        try {
+          const d0 = w.Aurora.State.activeDoc();
+          if (d0) await w.Aurora.Session.save(d0);
+        } catch (e) { /* 忽略 */ }
+      }
+      const r = await snapshot(w, cmd);
+      if (r.ms > state.slowest) state.slowest = r.ms;
+      let ok = true;
+      const notes = r.notes.slice();
+      if (r.err) { ok = false; notes.unshift('抛异常：' + r.err.message); }
+      if (r.newErrs.length) { ok = false; }
+      if (r.closed === false) { ok = false; }
+      if (mustOpen(cmd) && !r.opened) { ok = false; notes.push('应当打开界面但没打开'); }
+      if (r.ms > 2500) notes.push('⚠ 耗时过长');
+      row('菜单', cmd, ok, notes.join('；'), r.ms);
+      if (!ok) bad.push(cmd);
+    }
+    row('菜单', '合计 ' + cmds.length + ' 条命令', bad.length === 0,
+      bad.length ? ('失败：' + bad.join('、')) : '全部执行成功，最长 ' + state.slowest + 'ms');
+
+    /* ---------- 3 功能中心 15 张卡片 ---------- */
+    progress('逐个打开功能中心…');
+    const cards = ['center', 'idphoto', 'grid', 'long', 'batch', 'cutout', 'white', 'compress',
+      'social', 'upscale', 'round', 'shortcuts', 'actions', 'scripts', 'about', 'enhance'];
+    const cardBad = [];
+    for (const id of cards) {
+      const t0 = performance.now();
+      let err = null;
+      const before = w.__errs.length;
+      try { w.Aurora.Extras.open(id); } catch (e) { err = e; }
+      await sleep(60);
+      const opened = isDrawerOpen(w);
+      const errs = w.__errs.slice(before);
+      closeAll(w);
+      const ms = Math.round(performance.now() - t0);
+      const ok = !err && opened && errs.length === 0;
+      row('功能中心', id, ok, err ? ('抛异常：' + err.message) : (!opened ? '面板没打开' : (errs.join(' | ') || '打开并关闭正常')), ms);
+      if (!ok) cardBad.push(id);
+    }
+
+    /* ---------- 4 关键对话框内的控件 ---------- */
+    progress('检查对话框内部控件…');
+    /* 4.1 首选项：改了值保存后再打开应保留 */
+    try {
+      w.Aurora.UI.run('edit.prefs');
+      await sleep(80);
+      const undo = w.document.querySelector('#prefUndo');
+      const upd = w.document.querySelector('#prefUpd');
+      if (!undo) throw new Error('首选项里没有撤销上限输入框');
+      const oldVal = undo.value;
+      undo.value = '66';
+      const saveBtn = [...w.document.querySelectorAll('#modals .dlg-foot button')].find((b) => /保存/.test(b.textContent));
+      if (!saveBtn) throw new Error('首选项没有「保存」按钮');
+      saveBtn.click();
+      await sleep(60);
+      const got = w.Aurora.Prefs.get('undoLimit');
+      w.Aurora.UI.run('edit.prefs');
+      await sleep(80);
+      const shown = w.document.querySelector('#prefUndo');
+      const kept = shown && shown.value === '66';
+      closeAll(w);
+      w.Aurora.Prefs.set('undoLimit', +oldVal || 80);
+      row('对话框', '首选项：保存后重开保留', got === 66 && kept,
+        '写入=' + got + ' 重开显示=' + (shown ? shown.value : '无') + ' 更新开关=' + (upd ? '有' : '缺'));
+    } catch (e) {
+      closeAll(w);
+      row('对话框', '首选项：保存后重开保留', false, e.message);
+    }
+
+    /* 4.2 导出对话框：切换格式后文件名扩展名跟着变 */
+    try {
+      w.Aurora.UI.run('file.exportAs');
+      await sleep(100);
+      const sel = w.document.querySelector('#modals select');
+      if (!sel) throw new Error('导出对话框没有格式下拉');
+      const before = sel.value;
+      const next = [...sel.options].map((o) => o.value).find((v) => v !== before) || before;
+      sel.value = next;
+      sel.dispatchEvent(new w.Event('change', { bubbles: true }));
+      await sleep(60);
+      const finalEl = w.document.querySelector('#exFinal');
+      const finalTxt = finalEl ? finalEl.textContent : '';
+      const wantExt = (next === 'image/png' || next === 'png16') ? '.png'
+        : (next === 'image/jpeg' ? '.jpg'
+          : (next === 'tiff' || next === 'tiff16' ? '.tif' : (next === 'image/avif' ? '.avif' : '.webp')));
+      const ok = finalTxt.indexOf(wantExt) >= 0;
+      closeAll(w);
+      row('对话框', '导出：格式切换后文件名预览', ok, '格式=' + next + ' 预览=' + (finalTxt || '无'));
+    } catch (e) {
+      closeAll(w);
+      row('对话框', '导出：格式切换后文件名预览', false, e.message);
+    }
+
+    /* 4.3 图层样式：打开后点确定不报错 */
+    try {
+      const before = w.__errs.length;
+      w.Aurora.UI.run('layer.style');
+      await sleep(120);
+      const okBtn = [...w.document.querySelectorAll('#modals .dlg-foot button')].find((b) => /确定|应用|保存/.test(b.textContent));
+      if (!okBtn) throw new Error('图层样式对话框没有确定按钮');
+      okBtn.click();
+      await sleep(120);
+      const errs = w.__errs.slice(before);
+      const closed = w.document.querySelectorAll('#modals .modal').length === 0;
+      row('对话框', '图层样式：确定后关闭', closed && errs.length === 0, errs.join(' | ') || (closed ? '正常应用' : '点确定后没关'));
+    } catch (e) {
+      closeAll(w);
+      row('对话框', '图层样式：确定后关闭', false, e.message);
+    }
+
+    /* 4.4 命令面板：能过滤到条目并执行 */
+    try {
+      w.Aurora.UI.run('view.palette');
+      await sleep(120);
+      const inp = w.document.querySelector('.cmdk input');
+      if (!inp) throw new Error('命令面板没有输入框');
+      inp.value = '新建';
+      inp.dispatchEvent(new w.Event('input', { bubbles: true }));
+      await sleep(80);
+      const items = w.document.querySelectorAll('.cmdk .cmdk-list > *');
+      const cnt = items.length;
+      closeAll(w);
+      row('对话框', '命令面板：输入关键字有结果', cnt > 0, '命中 ' + cnt + ' 条');
+    } catch (e) {
+      closeAll(w);
+      row('对话框', '命令面板：输入关键字有结果', false, e.message);
+    }
+
+    /* ---------- 5 没有真实文件对话框 / 下载的情况下，记下触发次数 ---------- */
+    row('副作用', '文件选择 / 下载 / 外链触发', 'warn',
+      '文件选择=' + hits.filePick + ' 次（已拦截，未弹系统框）· 下载=' + hits.download
+      + ' 次（已拦截）· 新窗口=' + hits.open + ' 次');
+
+    /* ---------- 6 UI 线程仍响应 ---------- */
+    try {
+      const t0 = performance.now();
+      w.Aurora.UI.run('view.fit');
+      const dt = performance.now() - t0;
+      row('响应', '全部操作后界面仍可交互', dt < 400, 'view.fit 用时 ' + Math.round(dt) + 'ms');
+    } catch (e) {
+      row('响应', '全部操作后界面仍可交互', false, e.message);
+    }
+
+    finish();
+  }
+
+  function finish() {
+    bar.classList.add('done');
+    bar.textContent = '完成：通过 ' + state.pass + ' · 警告 ' + state.warn + ' · 失败 ' + state.fail
+      + '（最慢一步 ' + state.slowest + 'ms）';
+    document.title = '全量点击检查 ' + state.pass + '/' + (state.pass + state.fail);
+    /* 失败清单提到最前面，方便直接看结论 */
+    if (state.fails.length) {
+      const box = document.createElement('div');
+      box.id = 'fails';
+      box.style.cssText = 'margin:10px 0 14px;padding:10px 12px;border:1px solid #5a2b2b;background:#241616;border-radius:6px;line-height:1.75';
+      box.innerHTML = '<b class="bad">失败 ' + state.fails.length + ' 项</b><br>'
+        + state.fails.map((t) => '<span class="bad">·</span> ' + esc(t)).join('<br>');
+      document.getElementById('wrap').parentNode.insertBefore(box, document.getElementById('wrap'));
+    }
+  }
+
+  setTimeout(() => { if (!/完成：/.test(bar.textContent)) { progress('超时中止：' + bar.textContent); finish(); } }, 300000);
+  main().catch((e) => { progress('中断：' + e.message); row('中断', e.message, false, String(e.stack || '')); finish(); });
+})();
+</script>
+</body>
+</html>

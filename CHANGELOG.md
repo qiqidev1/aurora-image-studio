@@ -4,9 +4,16 @@
 每版的完整自检项数与验证方式见 [README](README.md) 与 [docs/dev.md](docs/dev.md)。
 
 ## Unreleased
-- 文档：补齐仓库说明层——`CONTRIBUTING.md`、`SECURITY.md`、`docs/architecture.md`（模块/坐标系/不变量）、`docs/api.md`（全部命名空间方法）、`docs/build.md`（打包、改号、签名、IExpress 五步、11 项发布清单）、`docs/shortcuts.md`（九张键位表）、`docs/faq.md`。
-- 仓库：Issue 表单（Bug / 建议）、PR 模板、`dependabot.yml`、`release.yml`（tag 触发：版本校验 → 质量门 → 源码包 → CHANGELOG 摘要 → Release）。
-- README：加目录、「它是什么 / 不是什么」、十秒了解、能力全景矩阵、文档索引、质量门表、路线图与致谢。
+
+## 2.38.0
+- 修复：**图层样式对话框打不开**——对话框内容还没挂到文档上就用全局 `$('#fxUp')` 取节点，抛 `Cannot set properties of null`；改用 `body.querySelector` 并逐个判空（「点不开」的直接原因）。
+- 修复：功能中心面板快速开关时报 `Cannot read properties of null`——`mount()` 的 `requestAnimationFrame` 回调在面板已关闭后仍执行；现在取不到 `.drawer-body` 或面板已隐藏就跳过，并捕获初始化异常。
+- 新增：**检查更新**（`js/update.js` + `js/version.js`）——读 GitHub Releases 最新 tag 与 `package.json` 版本比较，8 秒超时、结果缓存 6 小时、离线静默失败；菜单「帮助 → 检查更新…」、关于页按钮、首选项「启动时检查更新」、启动 2.5 秒后静默提示。
+- 新增：版本号单一来源 `js/version.js`（`A.VERSION`），`bump.mjs` 一处改号同步 8 处。
+- 新增：**一键增强**从「点一下静默执行」升级为参数面板——强度（轻微/适中/强）、清晰度 0–150、USM 锐化 0–300，只作用于当前图层且可一次撤销。
+- 新增：导出对话框实时显示「将保存为 文件名.png」；JPG/WebP/AVIF/TIFF 的扩展名随之变化。
+- 测试：新增 `uicheck.html` **全量点击检查**——同源 iframe 驱动真实页面，逐条点开 112 条菜单命令、22 个工具、16 个功能中心面板与 4 组对话框交互，记录「点不开 / 抛异常 / 关不掉 / 超时」，当前 **136 / 136 通过**；引擎自检增至 **88 项**（新增版本号与更新检查）。
+- 文档：`CONTRIBUTING.md`、`SECURITY.md`、`docs/architecture.md`、`docs/api.md`、`docs/build.md`、`docs/shortcuts.md`、`docs/faq.md`、Issue 表单、PR 模板、`dependabot.yml`、`release.yml`；README 增加目录、能力全景矩阵、质量门表与路线图。
 
 ## 2.37.0
 - 批量：小并发 worker 池（默认 2，最多 4），结果按原顺序合并，分卷在合并阶段落盘；`onProgress` 逐张进度；预检表格超 200 行只渲染前 200（可「显示全部」）。

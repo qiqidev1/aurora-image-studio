@@ -3,7 +3,8 @@
 [![release](https://img.shields.io/github/v/release/qiqidev1/aurora-image-studio?label=release&color=6b7cff)](https://github.com/qiqidev1/aurora-image-studio/releases/latest)
 ![license](https://img.shields.io/badge/license-MIT-2ee6c5)
 ![platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-8a5cff)
-![selftest](https://img.shields.io/badge/selftest-87%20%2F%2087-3ddc84)
+![selftest](https://img.shields.io/badge/selftest-88%20%2F%2088-3ddc84)
+![uicheck](https://img.shields.io/badge/uicheck-136%20%2F%20136-3ddc84)
 [![ci](https://github.com/qiqidev1/aurora-image-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/qiqidev1/aurora-image-studio/actions/workflows/ci.yml)
 
 一个**完全免费、无需登录、离线可用**的图像编辑器，交互与 Photoshop 同构：工具栏在左、选项栏在上、图层/颜色/历史在右、画布居中，快捷键沿用 PS。
@@ -61,7 +62,7 @@ npm run verify     # 静态审计 + 代码规范（提交前跑）
 
 <img src="docs/app-icon.png" width="88" align="right" alt="Aurora 应用图标">
 
-Aurora 现在是一个真正的桌面应用（Electron 45，v2.37.0）。图标是自绘的多尺寸 ICO（16–256），由 `tools/patch-exe.mjs` 在打包后写入 exe 与安装包，版本信息也一并写入——所以「属性 → 详细信息」里看到的是真实版本而不是 `electron.exe`。
+Aurora 现在是一个真正的桌面应用（Electron 45，v2.38.0）。图标是自绘的多尺寸 ICO（16–256），由 `tools/patch-exe.mjs` 在打包后写入 exe 与安装包，版本信息也一并写入——所以「属性 → 详细信息」里看到的是真实版本而不是 `electron.exe`。
 
 ```bat
 cd aurora
@@ -75,15 +76,15 @@ npm run patch      :: 给 exe 写入图标与版本信息（resedit，纯 JS）
 
 打包产物在 `dist\Aurora-win32-x64\`，双击 `Aurora.exe` 即用；整个目录可拷贝到任意 Windows 10/11 x64 机器，免安装、免运行库。
 
-**安装包**：`installer\Aurora-Setup-2.37.0.exe`（IExpress 自解压，内含 2.37.0 绿色版）。双击后安装到 `%LOCALAPPDATA%\Programs\Aurora`，自动创建桌面/开始菜单快捷方式并注册「设置 → 应用」卸载项；也可直接运行 `uninstall.cmd` 卸载。
+**安装包**：`installer\Aurora-Setup-2.38.0.exe`（IExpress 自解压，内含 2.38.0 绿色版）。双击后安装到 `%LOCALAPPDATA%\Programs\Aurora`，自动创建桌面/开始菜单快捷方式并注册「设置 → 应用」卸载项；也可直接运行 `uninstall.cmd` 卸载。
 
 安装包与 exe 都可以签名（自签证书仅用于内部验证，公开发布请换成商用代码签名证书）：
 
 ```bat
-powershell -ExecutionPolicy Bypass -File tools\sign.ps1 -Exe "installer\Aurora-Setup-2.37.0.exe"
+powershell -ExecutionPolicy Bypass -File tools\sign.ps1 -Exe "installer\Aurora-Setup-2.38.0.exe"
 :: 本机信任自签证书（只影响当前用户；会让 Get-AuthenticodeSignature 显示 Valid）
-powershell -ExecutionPolicy Bypass -File tools\sign.ps1 -Exe "installer\Aurora-Setup-2.37.0.exe" -Trust
-powershell -c "Get-AuthenticodeSignature 'installer\Aurora-Setup-2.37.0.exe' | Format-List Status,SignerCertificate"
+powershell -ExecutionPolicy Bypass -File tools\sign.ps1 -Exe "installer\Aurora-Setup-2.38.0.exe" -Trust
+powershell -c "Get-AuthenticodeSignature 'installer\Aurora-Setup-2.38.0.exe' | Format-List Status,SignerCertificate"
 ```
 
 重新生成安装包（本机无 NSIS，用系统自带 IExpress）：
@@ -212,7 +213,7 @@ npm run web          # 或 node serve.mjs 8765
 
 ![图层样式](docs/layer-style.png)
 
-## 版本功能明细（2.1 → 2.37）
+## 版本功能明细（2.1 → 2.38）
 
 每个版本只列**这一版新增**的东西。完整历史（含 2.0 之前）见 [CHANGELOG.md](CHANGELOG.md)。
 
@@ -335,6 +336,19 @@ npm run web          # 或 node serve.mjs 8765
 | 菜单开关 | 图像 →「浮点合成（试验…）」切换；预览与导出都走浮点路径（导出仍按所选格式） |
 
 > 这是浮点管线的第一块：合成器。图层像素仍是 8 位画布，下一步才是把 `Layer.canvas` 换成 F32 缓冲。
+
+### 2.38 新增（全量点击检查与在线更新）
+
+| 新能力 | 说明 |
+| --- | --- |
+| 修复「点不开」 | 图层样式对话框在挂载前用全局 `$()` 取节点，抛 `Cannot set properties of null`，**整个对话框打不开**；改为 `body.querySelector` + 逐个判空 |
+| 面板初始化保护 | 功能中心面板的 `requestAnimationFrame` 回调在面板已关闭后不再执行，初始化异常被捕获并写日志，不再冒红字 |
+| 检查更新 | `js/update.js`：读 GitHub Releases 最新 tag 与本地版本比对，8 秒超时、6 小时缓存、离线静默失败；入口在「帮助 → 检查更新…」、关于页与首选项 |
+| 版本单一来源 | `js/version.js` 提供 `A.VERSION` / `A.version()`（桌面版优先读 exe 真实版本）；`tools/bump.mjs` 一处改号同步 8 处 |
+| 一键增强面板 | 从「点一下静默执行」升级为参数面板：强度三档、清晰度 0–150、USM 锐化 0–300，只作用于当前图层，一次撤销即回原样 |
+| 导出文件名预览 | 导出对话框实时显示「将保存为 xxx.png」，切换格式时扩展名跟着变（含 png16 / TIFF CMYK / AVIF） |
+| 全量点击检查 | `uicheck.html`：112 条菜单命令 + 22 个工具 + 16 个功能面板 + 4 组对话框交互逐条点开，捕获「点不开 / 抛异常 / 关不掉 / 超时」→ **136 / 136** |
+| 仓库文档层 | `CONTRIBUTING.md`、`SECURITY.md`、`docs/{architecture,api,build,shortcuts,faq}.md`、Issue 表单、PR 模板、Dependabot、Release 工作流 |
 
 ### 2.37 新增（全量审计与首选项补齐）
 
@@ -631,8 +645,9 @@ npm run web          # 或 node serve.mjs 8765
 ```
 aurora/
 ├─ index.html            外壳与 DOM 契约（脚本按依赖顺序引入）
-├─ test.html             引擎自检（87 项，不含 UI 层）
+├─ test.html             引擎自检（88 项，不含 UI 层）
 ├─ uismoke.html          UI 冒烟（同源 iframe 驱动真实界面，10 项）
+├─ uicheck.html          全量点击检查（112 指令 + 22 工具 + 16 面板，136 项）
 ├─ css/app.css           基础布局（PS 同构骨架）
 ├─ css/aurora-skin.css   视觉层：极光/玻璃/明暗主题/命令面板/图层样式
 ├─ electron/
@@ -678,14 +693,15 @@ npm run verify      # = audit + lint
 
 | 门 | 命令 | 覆盖 | 当前 |
 | --- | --- | --- | --- |
-| 引擎自检 | 打开 `test.html` | 87 项：文档/画笔/文字/段落/路径文字/调整/滤镜/选区/蒙版/历史/混合/浮点合成/PSD 合成与分层/调整层/动作与条件/AI/序列化/首选项往返 | **87 / 87** |
+| 引擎自检 | 打开 `test.html` | 88 项：文档/画笔/文字/段落/路径文字/调整/滤镜/选区/蒙版/历史/混合/浮点合成/PSD 合成与分层/调整层/动作与条件/AI/序列化/首选项往返/版本与更新检查 | **88 / 88** |
+| 全量点击 | 打开 `uicheck.html` | 136 项：112 条菜单命令逐条执行、22 个工具逐个激活、16 个功能中心面板逐个开合、4 组对话框交互（首选项往返、导出文件名预览、图层样式确定、命令面板过滤），记录「点不开/抛异常/关不掉/超时」 | **136 / 136** |
 | UI 冒烟 | 打开 `uismoke.html` | 10 项：启动、22 工具键、文档与图层、9 菜单 158 条目、首选项对话框、B/E/T 选项栏、历史面板、导出对话框 | **10 / 10** |
-| 静态审计 | `npm run audit` | 版本 7 处一致性、16 文件语法、`A.*`/`U.*` 导出对照、DOM id 去重、工具/调整数量、脚本顺序 | **OK** |
-| 代码规范 | `npm run lint` | U+FFFD、BOM、CRLF、行尾空白、`debugger`、多余 `console.log`、TODO、重复函数名、断言数对齐 | **OK（24 警告，均为长行）** |
+| 静态审计 | `npm run audit` | 版本 8 处一致性、16 文件语法、`A.*`/`U.*` 导出对照、DOM id 去重、工具/调整数量、脚本顺序 | **OK** |
+| 代码规范 | `npm run lint` | U+FFFD、BOM、CRLF、行尾空白、`debugger`、多余 `console.log`、TODO、重复函数名、断言数对齐 | **OK** |
 
 CI 在每次 push / PR 上跑 audit + lint + 断言标记校验 + 工具脚本语法（`.github/workflows/ci.yml`）；打 tag 触发 `.github/workflows/release.yml`：校验 tag 与 `package.json` 一致 → 跑门 → 打 `Aurora-src-<ver>.zip` → 从 CHANGELOG 抽本版说明 → 建 Release。
 
-> 自检页只加载引擎（到 `js/extras.js` 为止），不含 `js/ui.js`——UI 层由 `uismoke.html` 用 iframe 驱动真实页面覆盖。两者互补，缺一不算绿。
+> 自检页只加载引擎（到 `js/extras.js` 为止），不含 `js/ui.js`——UI 层由 `uismoke.html`（关键路径）与 `uicheck.html`（全量点击）用 iframe 驱动真实页面覆盖。三者互补，缺一不算绿。
 
 ---
 
