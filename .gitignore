@@ -1,0 +1,22 @@
+# 依赖与构建产物
+node_modules/
+dist/
+installer/payload.zip
+installer/*.exe
+installer/~*.DDF
+installer/*.DDF
+
+# 证书（自签私钥，绝不入库）
+tools/certs/
+
+# ORT 运行时（70MB 的 wasm，用 node tools/fetch-ort.mjs 从 node_modules 复制）
+vendor/ort/*.wasm
+
+# 系统与编辑器
+Thumbs.db
+desktop.ini
+.DS_Store
+*.log
+*.tmp
+.vscode/
+.idea/

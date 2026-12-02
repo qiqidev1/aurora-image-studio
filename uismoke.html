@@ -1,0 +1,128 @@
+<!doctype html>
+<!-- UI 冒烟：真运行 index.html（iframe 同源），点菜单、开对话框、切工具、看图层面板
+     用法：npm start 后打开 http://127.0.0.1:8765/uismoke.html
+     说明：这是"改完 UI 至少跑一遍"的最小回归，不替代人工检查视觉 -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Aurora UI 冒烟</title>
+<style>
+  body{background:#131313;color:#ddd;font:13px/1.7 ui-monospace,Consolas,monospace;padding:18px;margin:0}
+  h1{font:600 16px/1.4 sans-serif;margin:0 0 10px}
+  #out{white-space:pre-wrap}
+  .ok{color:#6fd08a}.bad{color:#ff6b6b}
+  .sum{margin-top:14px;font-weight:700}
+  iframe{position:absolute;left:-3000px;top:0;width:1440px;height:900px;border:0;opacity:0;pointer-events:none}
+</style>
+</head>
+<body>
+<h1>Aurora UI 冒烟（菜单 / 对话框 / 工具 / 图层面板）</h1>
+<div id="out"></div>
+<iframe id="app" src="index.html?uismoke=1"></iframe>
+<script>
+(function () {
+  const out = document.getElementById('out');
+  const results = [];
+  const log = (name, ok, detail) => {
+    results.push(!!ok);
+    const row = document.createElement('div');
+    row.className = ok ? 'ok' : 'bad';
+    row.textContent = (ok ? 'PASS ' : 'FAIL ') + name + (detail ? ' — ' + detail : '');
+    out.appendChild(row);
+  };
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const waitFor = async (fn, ms) => {
+    const end = Date.now() + (ms || 8000);
+    while (Date.now() < end) {
+      try { const v = fn(); if (v) return v; } catch (e) { /* 还没就绪 */ }
+      await sleep(100);
+    }
+    return null;
+  };
+  function key(win, k, opts) {
+    const ev = () => new win.KeyboardEvent('keydown', Object.assign({ key: k, bubbles: true }, opts || {}));
+    win.dispatchEvent(ev());
+    win.document.body.dispatchEvent(ev());
+  }
+
+  (async function run() {
+    const frame = document.getElementById('app');
+    const win = await waitFor(() => {
+      const w = frame.contentWindow;
+      if (!w || !w.Aurora) return null;
+      return w.document.querySelectorAll('#toolrail button').length >= 20 ? w : null;
+    }, 25000);
+    if (!win) { log('应用启动', false, 'iframe 里没有 Aurora 命名空间（脚本没跑起来）'); finish(); return; }
+    const A = win.Aurora;
+    const doc0 = win.document;
+    log('应用启动', !!A && !!doc0.querySelector('#toolrail'), 'title=' + doc0.title);
+
+    const tools = doc0.querySelectorAll('#toolrail button').length;
+    log('工具栏渲染', tools >= 20, '按钮=' + tools);
+    await waitFor(() => doc0.querySelectorAll('#docTabs *').length && doc0.querySelectorAll('.layer').length, 8000);
+    const layers = doc0.querySelectorAll('.layer').length;
+    const docs = doc0.querySelectorAll('#docTabs > *').length;
+    log('文档与图层', docs >= 1 && layers >= 1, '文档标签=' + docs + ' 图层条=' + layers);
+
+    const nav = doc0.getElementById('menus');
+    const menus = nav ? nav.children.length : 0;
+    let menuItems = 0;
+    if (menus) {
+      nav.children[0].dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+      await sleep(150);
+      menuItems = doc0.querySelectorAll('#menus .menu div, #menus .menu button').length;
+      key(win, 'Escape');
+      await sleep(80);
+    }
+    log('顶部菜单', menus >= 6 && menuItems >= 4, '菜单=' + menus + ' 首项条目=' + menuItems);
+
+    key(win, ',', { ctrlKey: true });
+    const dlg = await waitFor(() => doc0.querySelector('#modals .modal .dlg-head'), 4000);
+    const inputs = doc0.querySelectorAll('#modals input, #modals select').length;
+    log('首选项对话框', !!dlg && /首选项/.test(dlg.textContent) && inputs >= 5,
+      dlg ? ('标题=' + dlg.textContent.trim().slice(0, 8) + ' 控件=' + inputs) : '没打开');
+    const x = doc0.querySelector('#modals .modal .x');
+    if (x) x.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+    await sleep(120);
+
+    for (const [k, want] of [['b', '画笔'], ['e', '橡皮'], ['t', '文字']]) {
+      key(win, k);
+      await sleep(150);
+      const bar = (doc0.getElementById('optionsbar').textContent || '').trim();
+      log('工具 ' + k.toUpperCase() + ' → ' + want, bar.indexOf(want) >= 0, bar.slice(0, 24));
+    }
+
+    // #histList 是 refreshHistory() 写入的（js/ui.js:1930），它有内容说明 init 已经跑完、
+    // 顶栏按钮的 click 绑定（js/ui.js:3163）也挂好了。
+    await waitFor(() => doc0.querySelectorAll('#histList > *').length >= 1, 8000);
+    const hist = doc0.querySelectorAll('#histList > *').length;
+    log('历史面板存在', hist >= 1, '条目=' + hist);
+    await sleep(300); // 等 init 末尾的顶栏按钮绑定完成（js/ui.js:3163）
+
+    // 顶栏「导出」走 file.export → quickExport()（直接下载，不弹对话框），
+    // 这里验证真要弹窗的那条路径：Ctrl+Shift+S → file.exportAs → exportDialog()。
+    key(win, 'S', { ctrlKey: true, shiftKey: true });
+    const ex = await waitFor(() => doc0.querySelector('#modals .modal .dlg-head'), 4000);
+    log('导出对话框', !!ex && /导出/.test(ex.textContent), ex ? ex.textContent.trim().slice(0, 10) : '没打开');
+    key(win, 'Escape');
+    await sleep(120);
+
+    finish();
+    function finish() {
+      const pass = results.filter(Boolean).length;
+      const sum = document.createElement('div');
+      sum.className = 'sum';
+      sum.textContent = pass + ' / ' + results.length + ' 通过';
+      out.appendChild(sum);
+    }
+  })().catch((e) => {
+    log('冒烟异常', false, e && e.message ? e.message : String(e));
+    const sum = document.createElement('div');
+    sum.className = 'sum';
+    sum.textContent = results.filter(Boolean).length + ' / ' + results.length + ' 通过（有异常）';
+    out.appendChild(sum);
+  });
+})();
+</script>
+</body>
+</html>

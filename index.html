@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' app:; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' app:; style-src 'self' 'unsafe-inline' app:; img-src 'self' data: blob: app:; media-src 'self' blob: app:; font-src 'self' data: app:; connect-src 'self' app: blob: data:; worker-src 'self' blob: app:; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Aurora Image Studio · 极光图像</title>
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/aurora-skin.css">
+<script>
+  window.addEventListener('error', function (e) {
+    var b = document.getElementById('errbar');
+    if (!b) return;
+    b.hidden = false;
+    b.textContent = '脚本错误：' + (e.message || e.error || 'unknown');
+  });
+  window.addEventListener('unhandledrejection', function (e) {
+    var b = document.getElementById('errbar');
+    if (!b) return;
+    b.hidden = false;
+    b.textContent = '异步错误：' + ((e.reason && e.reason.message) || e.reason || 'unknown');
+  });
+</script>
+</head>
+<body>
+<div id="app">
+  <header id="menubar">
+    <div class="brand"><span class="logo">◈</span><span class="brand-name">AURORA</span><em>极光图像</em></div>
+    <nav id="menus"></nav>
+    <div id="docTabs" class="tabs"></div>
+    <div class="grow"></div>
+    <div class="top-actions">
+      <button data-cmd="file.open" title="打开图片 (Ctrl+O)">打开</button>
+      <button data-cmd="file.export" title="导出 (Ctrl+Shift+S)">导出</button>
+      <button data-cmd="extras.center" class="accent" title="证件照 / 九宫格 / 批量水印 / 压缩">功能中心</button>
+    </div>
+  </header>
+
+  <div id="optionsbar"></div>
+
+  <div id="main">
+    <aside id="toolrail"></aside>
+
+    <section id="stage" tabindex="0">
+      <canvas id="view"></canvas>
+
+      <div id="empty" class="empty">
+        <div class="empty-card">
+          <div class="empty-logo">◈</div>
+          <h1>Aurora Image Studio</h1>
+          <p>本地运行 · 全部功能解锁 · 无需账号 · 不上传任何图片</p>
+          <div class="empty-actions">
+            <button data-cmd="file.new" class="primary">新建画布</button>
+            <button data-cmd="file.open">打开图片</button>
+            <button data-cmd="file.sample">载入示例</button>
+          </div>
+          <small>把图片拖进窗口即可打开 · 支持 Ctrl+V 粘贴 · 所有处理都在浏览器本地完成</small>
+        </div>
+      </div>
+
+      <div id="dropzone" class="dropzone" hidden><div>松开以打开图片</div></div>
+      <div id="stageHint" class="stage-hint"></div>
+    </section>
+
+    <aside id="side">
+      <section class="panel" id="colorPanel"></section>
+      <section class="panel" id="layersPanel"></section>
+      <section class="panel" id="historyPanel"></section>
+    </aside>
+  </div>
+
+  <footer id="statusbar"></footer>
+
+  <aside id="extras" class="drawer" hidden></aside>
+  <div id="modals"></div>
+  <div id="toasts"></div>
+  <div id="errbar" hidden></div>
+</div>
+
+<script src="js/core.js"></script>
+  <script src="js/color.js"></script>
+  <script src="js/float.js"></script>
+  <script src="js/prefs.js"></script>
+<script src="js/adjust.js"></script>
+<script src="js/paint.js"></script>
+<script src="js/psd.js"></script>
+<script src="js/actions.js"></script>
+<script src="js/ai.js"></script>
+<script src="js/plugin.js"></script>
+<script src="js/extras.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>

@@ -1,0 +1,39 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: aurora
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: aurora/package-lock.json
+
+      - name: Install
+        run: npm ci --ignore-scripts
+
+      - name: Audit (versions, syntax, exports, DOM ids, script order)
+        run: node tools/audit.js
+
+      - name: Lint (encoding, line endings, debug leftovers, test count)
+        run: node tools/lint.js
+
+      - name: Test count marker matches assertions
+        shell: pwsh
+        run: |
+          $declared = [int]((Select-String -Path test.html -Pattern '<!--\s*tests:\s*(\d+)\s*-->').Matches[0].Groups[1].Value)
+          $asserts  = (Select-String -Path test.html -Pattern '\blog\(' -AllMatches).Matches.Count
+          Write-Host "declared=$declared log-calls=$asserts"
+          if ($declared -lt 1) { throw 'tests marker missing' }

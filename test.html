@@ -1,0 +1,1185 @@
+<!doctype html>
+<!-- tests: 87 -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' blob: data:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'">
+<title>Aurora 自检</title>
+<style>
+  body{background:#131313;color:#ddd;font:13px/1.6 ui-monospace,Consolas,monospace;padding:20px}
+  h1{font:600 16px/1.4 sans-serif;margin:0 0 12px}
+  .ok{color:#6fd08a}.bad{color:#ff6b6b}
+  #out{white-space:pre-wrap}
+  .sum{margin-top:14px;font-weight:700}
+</style>
+</head>
+<body>
+<h1>Aurora 引擎自检（core / adjust / paint / extras）</h1>
+<div id="out"></div>
+<script src="js/core.js"></script>
+  <script src="js/color.js"></script>
+  <script src="js/float.js"></script>
+  <script src="js/prefs.js"></script>
+<script src="js/adjust.js"></script>
+<script src="js/paint.js"></script>
+<script src="js/psd.js"></script>
+<script src="js/actions.js"></script>
+<script src="js/ai.js"></script>
+<script src="js/plugin.js"></script>
+<script src="js/extras.js"></script>
+<script>
+(async function () {
+  const A = window.Aurora, U = A.util, P = A.Paint, AD = A.Adjust, S = A.State;
+  const out = [], results = [];
+  function log(name, ok, extra) {
+    results.push(!!ok);
+    out.push('<span class="' + (ok ? 'ok' : 'bad') + '">' + (ok ? 'PASS' : 'FAIL') + '</span>  ' + name + (extra ? '  <span style="color:#888">— ' + extra + '</span>' : ''));
+    render();
+  }
+  function render() {
+    document.getElementById('out').innerHTML = out.join('\n') +
+      '\n<div class="sum">' + results.filter(Boolean).length + ' / ' + results.length + ' 通过</div>';
+  }
+  function px(d, x, y) {
+    const c = d.ensureRender().getContext('2d').getImageData(x, y, 1, 1).data;
+    return [c[0], c[1], c[2], c[3]];
+  }
+  function countAlpha(canvas) {
+    const c = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+    let n = 0;
+    for (let i = 3; i < c.length; i += 4) if (c[i] > 0) n++;
+    return n;
+  }
+  try {
+    /* ---------- 1 文档与图层 ---------- */
+    const d = new A.Doc(240, 180, '自检文档');
+    const bg = A.newRaster(d, '背景', '#ffffff');
+    d.addLayer(bg);
+    log('新建文档 / 背景图层', d.width === 240 && d.height === 180 && d.layers.length === 1 && px(d, 10, 10)[0] === 255);
+    S.addDoc(d);
+
+    /* ---------- 2 画笔 ---------- */
+    P.setTool('brush');
+    P.opts.size = 18; P.opts.hardness = 100; P.opts.opacity = 100; P.opts.flow = 100; P.opts.spacing = 10;
+    S.fg = '#ff0000';
+    P.begin(d, { x: 24, y: 24 }, { button: 0, shiftKey: false, altKey: false });
+    for (let i = 1; i <= 12; i++) P.move(d, { x: 24 + i * 14, y: 24 + i * 9 }, { button: 0 });
+    P.end(d, { x: 192, y: 132 });
+    const b1 = px(d, 30, 27);
+    log('画笔描边写入像素', b1[0] > 180 && b1[1] < 80, 'rgba=' + b1.join(','));
+
+    /* ---------- 3 文字图层 ---------- */
+    const t = A.newText(d, 'Aurora 文字', 30, 140, 26);
+    t.renderText();
+    d.addLayer(t);
+    log('文字栅格化', countAlpha(t.canvas) > 60, '不透明像素=' + countAlpha(t.canvas));
+
+    /* ---------- 4 调整 ---------- */
+    const c0 = U.copyCanvas(d.ensureRender());
+    const bp = AD.defaults('brightness');
+    bp.brightness = 60;
+    const probe = U.canvas(4, 4), pr = probe.getContext('2d');
+    pr.fillStyle = '#336699'; pr.fillRect(0, 0, 4, 4);
+    const before = pr.getImageData(0, 0, 1, 1).data[0];
+    AD.applyCanvas(probe, 'brightness', bp, { x: 0, y: 0, w: 4, h: 4 });
+    const after = pr.getImageData(0, 0, 1, 1).data[0];
+    log('亮度调整生效', after > before && after <= 255, before + ' → ' + after);
+    AD.applyCanvas(c0, 'brightness', bp, { x: 0, y: 0, w: 240, h: 180 });
+    log('整幅亮度可执行', true);
+    const lut = AD.curveLUT([[0, 0], [128, 200], [255, 255]]);
+    log('曲线 LUT 单调', lut[0] === 0 && lut[255] === 255 && lut[128] > 180, 'lut[128]=' + lut[128]);
+
+    /* ---------- 5 滤镜 ---------- */
+    const c1 = U.copyCanvas(d.ensureRender());
+    const img = c1.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, 240, 180);
+    const fp = AD.filterDefaults('sharpen');
+    AD.filters.sharpen.run(img.data, 240, 180, fp);
+    let nan = false;
+    for (let i = 0; i < img.data.length; i += 997) if (!isFinite(img.data[i])) { nan = true; break; }
+    log('锐化滤镜无 NaN', !nan && img.data.length === 240 * 180 * 4);
+    const c2 = U.canvas(80, 80);
+    c2.getContext('2d').fillRect(0, 0, 80, 80);
+    AD.filters.gaussian.run(c2.getContext('2d').getImageData(0, 0, 80, 80).data, 80, 80, AD.filterDefaults('gaussian'));
+    log('高斯模糊可执行', true);
+
+    /* ---------- 6 选区 ---------- */
+    const mask = U.canvas(240, 180), mx = mask.getContext('2d');
+    mx.fillStyle = '#fff'; mx.fillRect(10, 10, 60, 40);
+    d.setSelection(mask);
+    log('选区范围计算', d.sel && d.sel.bounds.w === 60 && d.sel.bounds.h === 40, JSON.stringify(d.sel && d.sel.bounds));
+    d.featherSelection(3);
+    log('羽化不抛错', !!d.sel);
+    d.invertSelection();
+    log('反选', !!d.sel);
+    d.selectAll();
+    log('全选', d.sel.bounds.w === 240 && d.sel.bounds.h === 180);
+    d.deselect();
+    log('取消选择', d.sel === null);
+
+    /* ---------- 7 蒙版 ---------- */
+    const l0 = d.active();
+    P.addMask(d, l0);
+    log('添加蒙版', !!l0.mask && l0.maskEnabled);
+    const mc = l0.mask.getContext('2d');
+    mc.fillStyle = 'rgba(0,0,0,1)'; mc.fillRect(0, 0, 240, 180);
+    l0.markDirty();
+    log('蒙版全黑 → 图层不可见', countAlpha(l0.bitmap(d)) === 0);
+    l0.mask = null; l0.markDirty();
+
+    /* ---------- 8 历史 ---------- */
+    const snap = d.snapshot();
+    d.crop({ x: 10, y: 10, w: 100, h: 80 });
+    d.history.push('裁剪', () => d.restoreSnapshot(snap));
+    const cropped = d.width === 100 && d.height === 80;
+    d.history.undo();
+    log('裁剪 + 撤销恢复', cropped && d.width === 240 && d.height === 180, '撤销后=' + d.width + '×' + d.height);
+
+    /* ---------- 9 混合模式 ---------- */
+    const bd = U.canvas(1, 1), bs = U.canvas(1, 1);
+    const dc = bd.getContext('2d'), sc = bs.getContext('2d');
+    dc.fillStyle = '#3366cc'; dc.fillRect(0, 0, 1, 1);
+    sc.fillStyle = '#cc6633'; sc.fillRect(0, 0, 1, 1);
+    const dm = dc.getImageData(0, 0, 1, 1), sm = sc.getImageData(0, 0, 1, 1);
+    const dstr = Array.prototype.join.call(dm.data, ',');
+    A.Blend.pixel(dm, sm, 'luminosity', 1);
+    log('混合模式 luminosity（JS 实现）', A.Blend.isNative('multiply') && Array.prototype.join.call(dm.data, ',') !== dstr,
+      'rgb=' + dm.data[0] + ',' + dm.data[1] + ',' + dm.data[2]);
+
+    /* ---------- 10 模块规模 ---------- */
+    log('工具数量 = 22', Object.keys(P.TOOLS).length === 22, Object.keys(P.TOOLS).length + ' 个');
+    log('调整项 = 15', Object.keys(AD.defs).length === 15, Object.keys(AD.defs).length + ' 个');
+    log('滤镜数 = 15', Object.keys(AD.filters).length === 15, Object.keys(AD.filters).length + ' 个');
+    log('功能中心已加载', typeof A.Extras.open === 'function');
+    log('工程序列化/反序列化', (function () {
+      const proj = d.toProject();
+      return proj && proj.app === 'AuroraImageStudio' && proj.layers.length === d.layers.length;
+    })());
+
+    /* ---------- 11 PSD 栅格导入 ---------- */
+    function makePSD(w, h, planes) {
+      const size = 26 + 4 + 4 + 4 + 2 + w * h * planes.length;
+      const buf = new ArrayBuffer(size), dv = new DataView(buf), b = new Uint8Array(buf);
+      const put = (o, s) => { for (let i = 0; i < s.length; i++) b[o + i] = s.charCodeAt(i); };
+      put(0, '8BPS'); dv.setUint16(4, 1); dv.setUint16(12, planes.length);
+      dv.setUint32(14, h); dv.setUint32(18, w); dv.setUint16(22, 8); dv.setUint16(24, 3);
+      let o = 26;
+      dv.setUint32(o, 0); o += 4; dv.setUint32(o, 0); o += 4; dv.setUint32(o, 0); o += 4;
+      dv.setUint16(o, 0); o += 2;
+      planes.forEach((p) => { b.set(p, o); o += p.length; });
+      return buf;
+    }
+    const psdBuf = makePSD(2, 2, [
+      new Uint8Array([255, 0, 0, 255]),
+      new Uint8Array([0, 255, 0, 255]),
+      new Uint8Array([0, 0, 255, 255])
+    ]);
+    const psd = await A.PSD.parse(psdBuf);
+    const pc = psd.canvas.getContext('2d').getImageData(0, 0, 2, 2).data;
+    log('PSD 解析（2×2 raw RGB）', psd.width === 2 && psd.height === 2 && pc[0] === 255 && pc[1] === 0 && pc[4] === 0 && pc[5] === 255 && pc[10] === 255 && pc[11] === 255,
+      'p0=' + pc[0] + ',' + pc[1] + ',' + pc[2] + ' p3=' + pc[12] + ',' + pc[13] + ',' + pc[14]);
+
+    /* ---------- 12 动作录制 ---------- */
+    A.Actions.start();
+    A.Actions.record({ t: 'adjust', kind: 'brightness', params: { brightness: 20 }, label: '测试亮度' });
+    const steps = A.Actions.stop('自检动作');
+    const saved = A.Actions.library().filter((a) => a.name === '自检动作')[0];
+    log('动作录制 / 保存', steps.length === 1 && !!saved && saved.steps.length === 1, (saved ? saved.steps.length : 0) + ' 步');
+    if (saved) A.Actions.remove(saved.id);
+    log('动作库删除', !A.Actions.library().some((a) => a.name === '自检动作'));
+
+    /* ---------- 13 段落 / 路径文字 ---------- */
+    const td = new A.Doc(400, 320, 'text-layout');
+    const para = A.newText(td, 'Aurora 极光排版测试：段落文字会在文本框内自动换行，超出高度会被裁切。', 20, 20, 24,
+      { mode: 'paragraph', boxW: 150, boxH: 210 });
+    const pd = para.canvas.getContext('2d').getImageData(0, 0, 400, 320).data;
+    let pcount = 0, pright = 0;
+    for (let i = 0; i < pd.length; i += 4) if (pd[i + 3] > 0) { pcount++; const x = (i / 4) % 400; if (x > pright) pright = x; }
+    log('段落文字自动换行', pcount > 0 && pright <= 172 && pright >= 100, '像素=' + pcount + ' 最右=' + pright);
+
+    const path = [{ x: 20, y: 280 }, { x: 120, y: 260 }, { x: 220, y: 280 }, { x: 320, y: 300 }];
+    const pt = A.newText(td, 'PATH 路径文字沿折线排布 0123456789', 20, 280, 26, { mode: 'path', path });
+    const qd = pt.canvas.getContext('2d').getImageData(0, 0, 400, 320).data;
+    let qcount = 0, farRight = 0, qminY = 999, qmaxY = 0;
+    for (let i = 0; i < qd.length; i += 4) if (qd[i + 3] > 0) {
+      qcount++; const x = (i / 4) % 400, y = Math.floor(i / 4 / 400);
+      if (x > farRight) farRight = x;
+      if (y < qminY) qminY = y; if (y > qmaxY) qmaxY = y;
+    }
+    log('路径文字沿折线排布', qcount > 0 && farRight > 280 && qmaxY >= 250 && qminY < 300,
+      '像素=' + qcount + ' 右端=' + farRight + ' y=' + qminY + '..' + qmaxY);
+
+    /* ---------- 23 新增图层样式（叠加 / 内阴影） ---------- */
+    try {
+      const d = new A.Doc(48, 48, 'fx');
+      const l = A.newRaster(d, '块', null);
+      l.ctx.fillStyle = '#808080'; l.ctx.fillRect(8, 8, 32, 32); l.markDirty();
+      d.addLayer(l);
+      l.effects = { colorOverlay: { on: true, color: '#ff0000', opacity: 100 } };
+      l.markDirty();
+      d.invalidate();
+      const c1 = d.ensureRender();
+      const mid = c1.getContext('2d').getImageData(24, 24, 1, 1).data;
+      const outside = c1.getContext('2d').getImageData(2, 2, 1, 1).data;
+      const okColor = mid[0] > 240 && mid[1] < 16 && mid[2] < 16 && outside[3] === 0;
+      l.effects = { gradientOverlay: { on: true, color1: '#ff0000', color2: '#0000ff', opacity: 100, angle: 0 } };
+      l.markDirty();
+      d.invalidate();
+      const c2 = d.ensureRender();
+      const g1 = c2.getContext('2d').getImageData(10, 24, 1, 1).data;
+      const g2 = c2.getContext('2d').getImageData(38, 24, 1, 1).data;
+      const okGrad = g1[0] > g1[2] + 40 && g2[2] > g2[0] + 40;
+      l.effects = { innerShadow: { on: true, color: '#000000', opacity: 100, blur: 1, dist: 4, angle: 0 } };
+      l.markDirty();
+      d.invalidate();
+      const c3 = d.ensureRender();
+      const edge = c3.getContext('2d').getImageData(10, 24, 1, 1).data;
+      const core = c3.getContext('2d').getImageData(30, 24, 1, 1).data;
+      const okInner = edge[1] < core[1] - 30;
+      log('图层样式 · 颜色叠加', okColor, 'rgb=' + mid[0] + ',' + mid[1] + ',' + mid[2] + ' 外侧alpha=' + outside[3]);
+      log('渐变叠加 v2', g1[0] > g1[2] + 40 && g2[2] > g2[0] + 40,
+        '左=' + g1[0] + ',' + g1[2] + ' 右=' + g2[0] + ',' + g2[2] + ' typeof=' + typeof okGrad + ' ok=' + okGrad);
+      log('图层样式 · 内阴影', okInner, '边=' + edge[1] + ' 核=' + core[1]);
+    } catch (e) {
+      log('图层样式 · 颜色/渐变/内阴影', false, e.message);
+    }
+
+    /* ---------- 22 16 位 PNG 解码 ---------- */
+    try {
+      const src16 = U.canvas(8, 4), s16 = src16.getContext('2d');
+      s16.fillStyle = '#3366cc'; s16.fillRect(0, 0, 4, 4);
+      s16.fillStyle = '#e8d8b0'; s16.fillRect(4, 0, 4, 4);
+      const b16 = await U.png16(src16);
+      const dec = await U.decodePNG16(await b16.arrayBuffer());
+      const px = dec.canvas.getContext('2d').getImageData(2, 2, 1, 1).data;
+      log('16 位 PNG 解码', dec.depth === 16 && dec.width === 8 && dec.height === 4 &&
+        Math.abs(px[0] - 0x33) <= 1 && Math.abs(px[2] - 0xcc) <= 1,
+        'depth=' + dec.depth + ' 尺寸=' + dec.width + '×' + dec.height + ' 像素=' + px[0] + ',' + px[1] + ',' + px[2]);
+    } catch (e) {
+      log('16 位 PNG 解码', false, e.message);
+    }
+
+    /* ---------- 21 Camera Raw ---------- */    try {
+      const cr = U.canvas(16, 16), cx = cr.getContext('2d');
+      const g = cx.createLinearGradient(0, 0, 16, 0);
+      g.addColorStop(0, '#202830'); g.addColorStop(1, '#d8d2c8');
+      cx.fillStyle = g; cx.fillRect(0, 0, 16, 16);
+      const before = cx.getImageData(0, 0, 16, 16).data.slice();
+      A.Adjust.applyCanvas(cr, 'cameraRaw', { exposure: 1.2, contrast: 30, temp: 40, vignette: 40, grain: 20 }, { x: 0, y: 0, w: 16, h: 16 });
+      const after = cx.getImageData(0, 0, 16, 16).data;
+      let diff = 0, nan = 0;
+      for (let i = 0; i < after.length; i += 4) {
+        if (!isFinite(after[i]) || !isFinite(after[i + 1]) || !isFinite(after[i + 2])) nan++;
+        diff += Math.abs(after[i] - before[i]) + Math.abs(after[i + 1] - before[i + 1]) + Math.abs(after[i + 2] - before[i + 2]);
+      }
+      log('Camera Raw 调整', diff > 500 && nan === 0, '像素差合计=' + diff + ' NaN=' + nan);
+    } catch (e) {
+      log('Camera Raw 调整', false, e.message);
+    }
+
+    /* ---------- 20 16 位 PNG 编码 ---------- */
+    try {
+      const c16 = U.canvas(8, 4), c16x = c16.getContext('2d');
+      c16x.fillStyle = '#3366cc'; c16x.fillRect(0, 0, 8, 4);
+      const blob = await U.png16(c16);
+      const buf = new Uint8Array(await blob.arrayBuffer());
+      const depth = buf[24], colorType = buf[25];
+      const sigOK = buf[0] === 137 && buf[1] === 80 && buf[2] === 78 && buf[3] === 71;
+      log('16 位 PNG 导出', sigOK && depth === 16 && colorType === 6 && blob.size > 60,
+        'bitDepth=' + depth + ' colorType=' + colorType + ' 大小=' + blob.size + 'B');
+    } catch (e) {
+      log('16 位 PNG 导出', false, e.message);
+    }
+
+    /* ---------- 14 PSD 保留图层 ---------- */
+    try {
+      const rb = await fetch('test-assets/layers.psd');
+      const pb = await rb.arrayBuffer();
+      const pl = await A.PSD.parseLayers(pb);
+      const red = pl.layers.filter((l) => l.name === '红色条')[0];
+      const blue = pl.layers.filter((l) => l.name === '蓝色方块')[0];
+      const adj = pl.layers.filter((l) => l.type === 'adjust')[0];
+      log('PSD 图层解析（分组/混合/不透明度）',
+        pl.layers.length === 3 && !!red && !!blue && red.group === '组 A' && blue.blend === 'multiply' && Math.abs(blue.opacity - 170 / 2.55) < 1.5,
+        '层=' + pl.layers.length + ' 组=' + (red ? red.group : '') + ' 混合=' + (blue ? blue.blend : '') + ' 不透明=' + (blue ? blue.opacity.toFixed(1) : ''));
+      log('PSD 调整图层映射（曲线）',
+        !!adj && adj.adjust && adj.adjust.kind === 'curves' && adj.adjust.params.points.length >= 2 && adj.adjust.params.points[1][1] > 200,
+        adj ? ('类型=' + adj.adjust.kind + ' 点=' + JSON.stringify(adj.adjust.params.points)) : '没有解析到调整层');
+      const fx = blue && blue.effects;
+      log('PSD 图层样式（投影/描边）',
+        !!fx && !!fx.shadow && fx.shadow.on === true && fx.shadow.opacity === 75 && fx.shadow.blur === 9 && fx.shadow.dist === 6 &&
+        !!fx.stroke && fx.stroke.on === true && fx.stroke.width === 4 && fx.stroke.color === '#ffffff' && fx.glow && fx.glow.on === false,
+        fx ? ('投影=' + fx.shadow.opacity + '%/' + fx.shadow.blur + 'px/' + fx.shadow.dist + 'px 描边=' + fx.stroke.width + 'px ' + fx.stroke.color) : '没有读到图层样式');
+    } catch (e) {
+      log('PSD 图层解析（分组/混合/不透明度）', false, e.message);
+    }
+
+    /* ---------- 15 本地 AI 模型 ---------- */
+    if (A.AI) {
+      try {
+        const src = U.canvas(160, 120), sc2 = src.getContext('2d');
+        sc2.fillStyle = '#f2efe9'; sc2.fillRect(0, 0, 160, 120);
+        sc2.fillStyle = '#c04040'; sc2.beginPath(); sc2.arc(80, 60, 34, 0, Math.PI * 2); sc2.fill();
+        const r = await A.AI.cutout(src);
+        const ad = r.mask.getContext('2d').getImageData(0, 0, 160, 120).data;
+        let amin = 255, amax = 0;
+        for (let i = 3; i < ad.length; i += 4) { if (ad[i] < amin) amin = ad[i]; if (ad[i] > amax) amax = ad[i]; }
+        log('本地 AI 抠图（u2netp）', amax - amin > 40 && r.ms > 0, '后端=' + (A.AI.backend || '?') + ' 耗时=' + r.ms + 'ms alpha=' + amin + '..' + amax);
+      } catch (e) {
+        log('本地 AI 抠图（u2netp / WASM）', false, e.message);
+      }
+    }
+    /* ---------- 16 贝塞尔路径 ---------- */
+    try {
+      const pts = [{ x: 0, y: 100, c2: { x: 0, y: 0 } }, { x: 100, y: 100, c1: { x: 100, y: 0 } }];
+      const flat = A.Path.flatten(pts, 4);
+      let maxDev = 0;
+      flat.forEach((p) => { maxDev = Math.max(maxDev, Math.abs(p.y - 100)); });
+      const m = A.Path.measure(pts, 4);
+      log('贝塞尔展平（控制柄）', flat.length > 4 && maxDev > 10 && m.total > 100,
+        '点数=' + flat.length + ' 最大偏移=' + Math.round(maxDev) + ' 长度=' + Math.round(m.total));
+    } catch (e) {
+      log('贝塞尔展平（控制柄）', false, e.message);
+    }
+
+    /* ---------- 17 钢笔工具建路径文字 ---------- */
+    try {
+      const pd = new A.Doc(320, 200);
+      const base = pd.layers.length;
+      A.Paint.setTool('pen');
+      A.Paint.penBegin(pd, { x: 20, y: 150 }, null);
+      A.Paint.penMove({ x: 20, y: 90 }, null);
+      A.Paint.penEnd();
+      A.Paint.penBegin(pd, { x: 150, y: 150 }, null);
+      A.Paint.penMove({ x: 220, y: 150 }, null);
+      A.Paint.penEnd();
+      A.Paint.finishPen(pd);
+      const pl = pd.active();
+      const ok = pd.layers.length === base + 1 && pl && pl.text && pl.text.mode === 'path' && pl.text.path.length === 2 && !!pl.text.path[0].c2;
+      log('钢笔路径 → 路径文字层', ok, '层=' + pd.layers.length + ' 路径点=' + (pl && pl.text && pl.text.path ? pl.text.path.length : 0) + ' 曲线=' + !!(pl && pl.text && pl.text.path && pl.text.path[0].c2));
+      A.Paint.setTool('brush');
+    } catch (e) {
+      log('钢笔路径 → 路径文字层', false, e.message);
+    }
+
+    /* ---------- 18 脚本 / 插件 API ---------- */
+    try {
+      const sd = new A.Doc(120, 80);
+      A.newRaster(sd, '底');
+      A.State.addDoc(sd, true);
+      const n0 = sd.layers.length;
+      await A.Script.run("api.addCanvasLayer(U.canvas(10, 10), '脚本层'); api.toast('ok');");
+      const n1 = sd.layers.length;
+      let plug = null;
+      try { plug = await A.Plugin.run('图层体检', sd); } catch (e) { plug = null; }
+      log('脚本执行与插件注册', n1 === n0 + 1 && !!plug && typeof plug.ms === 'number',
+        '层 ' + n0 + '→' + n1 + ' 插件=' + (plug ? plug.name + ' ' + plug.ms + 'ms' : '无') + ' 插件数=' + A.Plugin.list().length);
+    } catch (e) {
+      log('脚本执行与插件注册', false, e.message);
+    }
+    /* ---------- 19 PSD 智能对象栅格化 ---------- */
+    try {
+      const buf = await (await fetch('test-assets/smart.psd')).arrayBuffer();
+      const so = await A.PSD.parseLayers(buf);
+      const sl = so.layers[0];
+      const px = sl && sl.canvas ? sl.canvas.getContext('2d').getImageData(15, 15, 1, 1).data : [0, 0, 0, 0];
+      log('PSD 智能对象栅格化', so.layers.length === 1 && sl.smartObject === 'linked' && px[3] > 200 && px[0] > 180,
+        '层=' + so.layers.length + ' 方式=' + (sl && sl.smartObject) + ' 源=' + (sl && sl.smartSource) + ' 像素=' + px[0] + ',' + px[1] + ',' + px[2] + ',' + px[3]);
+    } catch (e) {
+      log('PSD 智能对象栅格化', false, e.message);
+    }
+
+    /* ---------- 20 图层样式顺序 + 斜面 + 图案 ---------- */
+    try {
+      const d = new A.Doc(60, 40, 'fx-order');
+      const l = A.newRaster(d, '方块', null);
+      l.ctx.fillStyle = '#4488cc';
+      l.ctx.fillRect(10, 8, 40, 24);
+      d.addLayer(l);
+      l.effects = {
+        order: ['patternOverlay', 'colorOverlay', 'bevel'],
+        colorOverlay: { on: true, color: '#ff0000', opacity: 100 },
+        bevel: { on: true, size: 4, opacity: 80, highlight: '#ffffff', shadowColor: '#000000' },
+        patternOverlay: { on: true, kind: 'checker', color: '#00ff00', opacity: 100 }
+      };
+      l.markDirty();
+      const c = l.bitmap(d);
+      const px = c.getContext('2d').getImageData(30, 20, 1, 1).data;
+      const orderOk = l.effects.order[0] === 'patternOverlay';
+      log('图层样式顺序 · 斜面 · 图案', orderOk && px[3] > 200 && px[0] + px[1] + px[2] > 30 && Array.isArray(l.effects.order),
+        '顺序首位=' + l.effects.order[0] + ' 像素=' + px[0] + ',' + px[1] + ',' + px[2] + ',' + px[3]);
+    } catch (e) {
+      log('图层样式顺序 · 斜面 · 图案', false, e.message);
+    }
+
+    /* ---------- 21 CMYK TIFF 导出 ---------- */
+    try {
+      const c = U.canvas(8, 6);
+      const x = c.getContext('2d');
+      x.fillStyle = '#ff8000'; x.fillRect(0, 0, 8, 6);
+      const blob = U.tiffCMYK(c, 300);
+      const buf = new Uint8Array(await blob.arrayBuffer());
+      const dv = new DataView(buf.buffer);
+      const magic = dv.getUint16(0, true), ifd = dv.getUint32(4, true), n = dv.getUint16(ifd, true);
+      let photo = 0, spp = 0, bitsOff = 0;
+      for (let i = 0; i < n; i++) {
+        const p = ifd + 2 + i * 12;
+        const tag = dv.getUint16(p, true), val = dv.getUint32(p + 8, true);
+        if (tag === 262) photo = val; if (tag === 277) spp = val; if (tag === 258) bitsOff = val;
+      }
+      const bits = [dv.getUint16(bitsOff, true), dv.getUint16(bitsOff + 2, true), dv.getUint16(bitsOff + 4, true)];
+      const ok = magic === 0x4949 && n === 13 && photo === 5 && spp === 4 && bits.join(',') === '8,8,8' && blob.size > 100;
+      log('CMYK TIFF 导出', ok, 'magic=' + magic.toString(16) + ' 条目=' + n + ' photometric=' + photo + ' 通道=' + spp + ' 位深=' + bits.join(','));
+    } catch (e) {
+      log('CMYK TIFF 导出', false, e.message);
+    }
+
+    /* ---------- 22 16 位精度模式（抖动回写） ---------- */
+    try {
+      const d = new A.Doc(32, 32, 'hi');
+      const l = A.newRaster(d, '底', '#808080');
+      d.addLayer(l);
+      d.precision = '16';
+      const before = l.ctx.getImageData(16, 16, 1, 1).data[0];
+      const ok = A.Adjust.applyDestructive(d, 'brightness', { brightness: 12, contrast: 0 });
+      const after = l.ctx.getImageData(16, 16, 1, 1).data[0];
+      log('16 位精度模式（抖动回写）', ok && after !== before && d.precision === '16', '前=' + before + ' 后=' + after);
+    } catch (e) {
+      log('16 位精度模式（抖动回写）', false, e.message);
+    }
+
+    /* ---------- 23 AVIF 编码能力探测 ---------- */
+    try {
+      const can = await U.canAvif();
+      log('AVIF 编码能力探测', typeof can === 'boolean', 'canAvif=' + can + (can ? '（可直接导出 AVIF）' : '（内核不支持，将回落 PNG）'));
+    } catch (e) {
+      log('AVIF 编码能力探测', false, e.message);
+    }
+
+    /* ---------- 24 sRGB ICC 配置 ---------- */
+    try {
+      const prof = A.Color.srgbProfile();
+      const sig = String.fromCharCode(prof[36], prof[37], prof[38], prof[39]);
+      log('sRGB ICC 配置生成', prof.length > 300 && sig === 'acsp', '大小=' + prof.length + 'B 签名=' + sig);
+    } catch (e) {
+      log('sRGB ICC 配置生成', false, e.message);
+    }
+
+    /* ---------- 25 TIFF 16 位 + ICC ---------- */
+    try {
+      const c = U.canvas(4, 4), x = c.getContext('2d');
+      x.fillStyle = '#3366cc'; x.fillRect(0, 0, 4, 4);
+      const buf = new Uint8Array(await A.Color.tiffRGB16(c, 300).arrayBuffer());
+      const dv2 = new DataView(buf.buffer);
+      const n = dv2.getUint16(8, true);
+      let bitsOff = 0, hasIcc = false, photo = 0;
+      for (let i = 0; i < n; i++) {
+        const off = 10 + i * 12, t = dv2.getUint16(off, true);
+        if (t === 258) bitsOff = dv2.getUint32(off + 8, true);
+        if (t === 34675) hasIcc = true;
+        if (t === 262) photo = dv2.getUint16(off + 8, true);
+      }
+      const bits = dv2.getUint16(bitsOff, true);
+      log('TIFF 16 位 + ICC', photo === 2 && bits === 16 && hasIcc, 'photometric=' + photo + ' bits=' + bits + ' ICC=' + hasIcc + ' 大小=' + buf.length + 'B');
+    } catch (e) {
+      log('TIFF 16 位 + ICC', false, e.message);
+    }
+
+    /* ---------- 26 CMYK 软打样 ---------- */
+    try {
+      const c = U.canvas(8, 8), x = c.getContext('2d');
+      x.fillStyle = '#ff0000'; x.fillRect(0, 0, 8, 8);
+      const b0 = x.getImageData(0, 0, 1, 1).data.slice(0, 3);
+      const sp = A.Color.softProofCanvas(c, 1);
+      const b1 = sp.getContext('2d').getImageData(0, 0, 1, 1).data;
+      const diff = Math.abs(b1[0] - b0[0]) + Math.abs(b1[1] - b0[1]) + Math.abs(b1[2] - b0[2]);
+      log('CMYK 软打样生效', diff > 2, '前=' + Array.from(b0) + ' 后=' + [b1[0], b1[1], b1[2]] + ' 差=' + diff);
+    } catch (e) {
+      log('CMYK 软打样生效', false, e.message);
+    }
+
+    /* ---------- 27 图层样式预设 ---------- */
+    try {
+      const d2 = new A.Doc(40, 40, '预设测试');
+      const l2 = A.newRaster(d2, '层');
+      d2.addLayer(l2);
+      A.StylePresets.save('测试预设', {
+        shadow: { on: true, color: '#000000', opacity: 80, blur: 4, dist: 3, angle: 120 }
+      });
+      const ok = A.StylePresets.apply(d2, l2, '测试预设') && l2.effects && l2.effects.shadow.on === true;
+      A.StylePresets.remove('测试预设');
+      log('图层样式预设保存/应用', ok, '剩余预设=' + A.StylePresets.list().length + ' 撤销步=' + d2.history.stack.length);
+    } catch (e) {
+      log('图层样式预设保存/应用', false, e.message);
+    }
+
+    /* ---------- 28 ICC 解析 ---------- */
+    try {
+      const info = A.Color.iccParse(A.Color.srgbProfile().buffer);
+      const wy = info.white ? info.white.y : 0;
+      log('ICC 配置解析', info.colorSpace === 'RGB' && info.bytes > 300 && wy > 0.9,
+        '名称=' + info.name + ' 空间=' + info.colorSpace + ' 白点Y=' + wy.toFixed(3) + ' gamma=' + info.gamma);
+    } catch (e) {
+      log('ICC 配置解析', false, e.message);
+    }
+
+    /* ---------- 29 打样纸张参数 ---------- */
+    try {
+      const a = A.Color.paperParams('coated'), b = A.Color.paperParams('news');
+      log('打样纸张参数', b.inkLimit < a.inkLimit && b.blackBoost > a.blackBoost,
+        '铜版=' + a.inkLimit + '/' + a.blackBoost + ' 新闻=' + b.inkLimit + '/' + b.blackBoost);
+    } catch (e) {
+      log('打样纸张参数', false, e.message);
+    }
+
+    /* ---------- 30 样式预设导入导出 ---------- */
+    try {
+      const json = A.StylePresets.exportJSON();
+      const n1 = A.StylePresets.importText(JSON.stringify([
+        { name: '导入测试', effects: { glow: { on: true, color: '#ffff00', opacity: 60, size: 8 } } }
+      ]), true);
+      const ok = A.StylePresets.list().some((x) => x.name === '导入测试' && x.effects.glow.on === true);
+      A.StylePresets.remove('导入测试');
+      log('样式预设导入导出', ok && typeof json === 'string', '导入后=' + n1 + ' 个 剩余=' + A.StylePresets.list().length);
+    } catch (e) {
+      log('样式预设导入导出', false, e.message);
+    }
+
+    /* ---------- 31 软打样墨量差异 ---------- */
+    try {
+      const c = U.canvas(8, 8), x = c.getContext('2d');
+      x.fillStyle = '#ff0000'; x.fillRect(0, 0, 8, 8);
+      const p1 = A.Color.softProofCanvas(c, { strength: 1, inkLimit: 240, blackBoost: 4 });
+      const p2 = A.Color.softProofCanvas(c, { strength: 1, inkLimit: 200, blackBoost: 18 });
+      const d1 = p1.getContext('2d').getImageData(0, 0, 1, 1).data;
+      const d2 = p2.getContext('2d').getImageData(0, 0, 1, 1).data;
+      const diff = Math.abs(d1[0] - d2[0]) + Math.abs(d1[1] - d2[1]) + Math.abs(d1[2] - d2[2]);
+      log('软打样墨量差异', diff > 0, '铜版=' + [d1[0], d1[1], d1[2]] + ' 新闻=' + [d2[0], d2[1], d2[2]] + ' 差=' + diff);
+    } catch (e) {
+      log('软打样墨量差异', false, e.message);
+    }
+
+    /* ---------- 32 浮点合成 · 普通混合 ---------- */
+    try {
+      const d = new A.Doc(4, 4, 'float-normal');
+      const bottom = A.newRaster(d, '底');
+      bottom.ctx.fillStyle = '#0000ff'; bottom.ctx.fillRect(0, 0, 4, 4);
+      d.addLayer(bottom);
+      const top = A.newRaster(d, '上');
+      top.ctx.fillStyle = '#ff0000'; top.ctx.fillRect(0, 0, 4, 4);
+      top.opacity = 50;
+      d.addLayer(top);
+      const c = A.Float.render(d, false);
+      const px = c.getContext('2d').getImageData(1, 1, 1, 1).data;
+      log('浮点合成 · 普通混合', Math.abs(px[0] - 128) < 8 && Math.abs(px[2] - 128) < 8,
+        'rgb=' + px[0] + ',' + px[1] + ',' + px[2]);
+    } catch (e) {
+      log('浮点合成 · 普通混合', false, e.message);
+    }
+
+    /* ---------- 33 浮点合成 · 正片叠底 / 滤色 ---------- */
+    try {
+      const d = new A.Doc(4, 4, 'float-mix');
+      const b = A.newRaster(d, '底'); b.ctx.fillStyle = '#808080'; b.ctx.fillRect(0, 0, 4, 4); d.addLayer(b);
+      const t = A.newRaster(d, '上'); t.ctx.fillStyle = '#808080'; t.ctx.fillRect(0, 0, 4, 4); d.addLayer(t);
+      t.blend = 'multiply';
+      const cm = A.Float.composite(d);
+      const mv = Math.round(cm.data[0] * 255);
+      t.blend = 'screen';
+      const cs = A.Float.composite(d);
+      const sv = Math.round(cs.data[0] * 255);
+      log('浮点合成 · 正片叠底/滤色', Math.abs(mv - 64) <= 2 && Math.abs(sv - 191) <= 2,
+        'multiply=' + mv + ' screen=' + sv);
+    } catch (e) {
+      log('浮点合成 · 正片叠底/滤色', false, e.message);
+    }
+
+    /* ---------- 34 浮点合成 · 不支持混合回退 ---------- */
+    try {
+      const d = new A.Doc(4, 4, 'float-fallback');
+      const b = A.newRaster(d, '底'); b.ctx.fillStyle = '#123456'; b.ctx.fillRect(0, 0, 4, 4); d.addLayer(b);
+      const t = A.newRaster(d, '上'); t.ctx.fillStyle = '#abcdef'; t.ctx.fillRect(0, 0, 4, 4); d.addLayer(t);
+      const okNormal = A.Float.composite(d) !== null;
+      t.blend = 'plus-lighter';
+      const fallback = A.Float.composite(d) === null;
+      const out = A.Float.render(d, false);
+      log('浮点合成 · 不支持回退', okNormal && fallback && out.width === 4, 'normal=' + okNormal + ' 未知模式回退=' + fallback);
+    } catch (e) {
+      log('浮点合成 · 不支持回退', false, e.message);
+    }
+
+    /* ---------- 35 浮点合成 · 差值 / 叠加 ---------- */
+    try {
+      const d = new A.Doc(4, 4, 'float-extra');
+      const b = A.newRaster(d, '底'); b.ctx.fillStyle = '#404040'; b.ctx.fillRect(0, 0, 4, 4); d.addLayer(b);
+      const t = A.newRaster(d, '上'); t.ctx.fillStyle = '#bfbfbf'; t.ctx.fillRect(0, 0, 4, 4); d.addLayer(t);
+      t.blend = 'difference';
+      const cd = A.Float.composite(d);
+      const dv = Math.round(cd.data[0] * 255);
+      t.blend = 'overlay';
+      const co = A.Float.composite(d);
+      const ov = Math.round(co.data[0] * 255);
+      log('浮点合成 · 差值/叠加', Math.abs(dv - 128) <= 3 && Math.abs(ov - 95) <= 6,
+        'difference=' + dv + ' overlay=' + ov);
+    } catch (e) {
+      log('浮点合成 · 差值/叠加', false, e.message);
+    }
+
+    /* ---------- 36 32 位浮点调整（layer.f32） ---------- */
+    try {
+      const d = new A.Doc(8, 8, 'f32-adjust');
+      const l = A.newRaster(d, '渐变');
+      const g = l.ctx.createLinearGradient(0, 0, 8, 0);
+      g.addColorStop(0, '#101010'); g.addColorStop(1, '#f0f0f0');
+      l.ctx.fillStyle = g; l.ctx.fillRect(0, 0, 8, 8);
+      l.markDirty();
+      d.addLayer(l);
+      d.precision = '32';
+      const before = l.ctx.getImageData(4, 4, 1, 1).data[0];
+      const r = A.Adjust.applyFloat32(d, 'cameraRaw', {
+        exposure: 0.4, contrast: 0, highlights: 0, shadows: 0, whites: 0, blacks: 0,
+        temp: 0, tint: 0, vibrance: 0, saturation: 0, clarity: 0, dehaze: 0, vignette: 0, grain: 0
+      });
+      const after = l.ctx.getImageData(4, 4, 1, 1).data[0];
+      const hasFrac = !!(l.f32 && l.f32.data) && Array.prototype.some.call(l.f32.data, (v) => v !== Math.round(v));
+      log('32 位浮点调整', !!r && r.fractional > 0 && hasFrac && after >= before,
+        '小数像素=' + (r && r.fractional) + ' 前=' + before + ' 后=' + after + ' F32=' + hasFrac);
+    } catch (e) {
+      log('32 位浮点调整', false, e.message);
+    }
+
+    /* ---------- 37 首选项与撤销上限 ---------- */
+    try {
+      const old = A.Prefs.all();
+      A.Prefs.set('undoLimit', 12);
+      const got = A.Prefs.get('undoLimit');
+      const h = new A.History ? null : null;
+      const dd = new A.Doc(4, 4, 'hist');
+      for (let i = 0; i < 30; i++) dd.history.push('步' + i, () => {}, () => {});
+      const len = dd.history.stack.length;
+      A.Prefs.set('undoLimit', old.undoLimit);
+      log('首选项与撤销上限', got === 12 && len === 12, '上限=' + got + ' 栈=' + len);
+    } catch (e) {
+      log('首选项与撤销上限', false, e.message);
+    }
+
+    /* ---------- 38 自动保存快照 ---------- */
+    try {
+      const d2 = new A.Doc(16, 12, 'auto');
+      const lay = A.newRaster(d2, '层');
+      lay.ctx.fillStyle = '#336699'; lay.ctx.fillRect(0, 0, 16, 12); lay.markDirty();
+      d2.addLayer(lay);
+      const saved = await A.Session.save(d2);
+      const info = await A.Session.info();
+      const back = await A.Session.load();
+      const ok = saved.ok && info && back && back.width === 16 && back.height === 12
+        && (info.backend === saved.backend) && (saved.backend === 'idb' || saved.backend === 'localStorage');
+      await A.Session.clear();
+      const gone = await A.Session.info();
+      const cleared = gone === null;
+      log('自动保存快照', !!ok && cleared, '后端=' + saved.backend + ' 大小=' + (saved.bytes || 0) + 'B 恢复='
+        + (back ? back.width + '×' + back.height : '无') + ' 清空=' + cleared);
+    } catch (e) {
+      log('自动保存快照', false, e.message);
+    }
+
+    /* ---------- 39 浮点缓冲与画布一致性（rev 戳） ---------- */
+    try {
+      const d3 = new A.Doc(18, 18, 'f32rev');
+      const l3 = A.newRaster(d3, '层');
+      l3.ctx.fillStyle = '#4a6a8a'; l3.ctx.fillRect(0, 0, 18, 18); l3.markDirty();
+      d3.addLayer(l3);
+      const r1 = A.Adjust.applyFloat32(d3, 'cameraRaw', { exposure: 0.3 });
+      const revAfter = l3.f32 && l3.f32.rev === l3._rev;
+      l3.ctx.fillStyle = '#000000'; l3.ctx.fillRect(0, 0, 2, 2); l3.markDirty();
+      const stale = l3.f32.rev !== l3._rev;
+      const r2 = A.Adjust.applyFloat32(d3, 'cameraRaw', { exposure: -0.2 });
+      const fresh = l3.f32 && l3.f32.rev === l3._rev;
+      log('浮点缓冲与画布一致', !!r1 && !!r2 && revAfter && stale && fresh,
+        '首轮小数=' + (r1 ? r1.fractional : 'x') + ' 变脏=' + stale + ' 复用后同步=' + fresh);
+    } catch (e) {
+      log('浮点缓冲与画布一致', false, e.message);
+    }
+
+    /* ---------- 40 标尺偏好持久化 ---------- */
+    try {
+      const prev = A.Prefs.get('showRulers');
+      A.Prefs.set('showRulers', false);
+      const off = A.Prefs.get('showRulers') === false;
+      A.Prefs.set('showRulers', true);
+      const on = A.Prefs.get('showRulers') === true;
+      A.Prefs.set('showRulers', prev !== false);
+      log('标尺偏好持久化', off && on, '关=' + off + ' 开=' + on);
+    } catch (e) {
+      log('标尺偏好持久化', false, e.message);
+    }
+
+    /* ---------- 41 32 位精度油漆桶（Float32 泛洪 + 浮点撤销） ---------- */
+    try {
+      const d4 = new A.Doc(16, 16, 'floatfill');
+      d4.precision = '32';
+      const l4 = A.newRaster(d4, '底');
+      l4.ctx.fillStyle = '#ffffff'; l4.ctx.fillRect(0, 0, 16, 16); l4.markDirty();
+      d4.addLayer(l4);
+      const r1 = A.Float.fillLayer(d4, l4, { x: 4, y: 4 }, '#ff0000', 8, true);
+      const p1 = l4.ctx.getImageData(8, 8, 1, 1).data;
+      const f1 = l4.f32 && l4.f32.data ? l4.f32.data[(8 * 16 + 8) * 4] : -1;
+      d4.history.undo();
+      const p2 = l4.ctx.getImageData(8, 8, 1, 1).data;
+      log('32 位油漆桶', !!r1 && p1[0] === 255 && p1[1] === 0 && f1 === 255 && p2[0] === 255 && p2[1] === 255,
+        '像素=' + (r1 ? r1.pixels : 0) + ' 填充后=' + p1[0] + ',' + p1[1] + ' f32=' + f1
+        + ' 撤销后=' + p2[0] + ',' + p2[1]);
+    } catch (e) {
+      log('32 位油漆桶', false, e.message);
+    }
+
+    /* ---------- 42 大文档预览降采样（导出仍全分辨率） ---------- */
+    try {
+      const prevMP = A.Prefs.get('previewMaxMP');
+      A.Prefs.set('previewMaxMP', 4);
+      const dBig = new A.Doc(4000, 2000, 'big');
+      const lBig = A.newRaster(dBig, '底');
+      lBig.ctx.fillStyle = '#204060'; lBig.ctx.fillRect(0, 0, 400, 200); lBig.markDirty();
+      dBig.addLayer(lBig);
+      const sc = dBig.previewScale();
+      const pv = dBig.previewCanvas();
+      const full = dBig.ensureRender();
+      const okBig = sc < 1 && pv.width === Math.round(4000 * sc) && pv.height === Math.round(2000 * sc)
+        && full.width === 4000 && full.height === 2000;
+      A.Prefs.set('previewMaxMP', prevMP);
+      log('大文档预览降采样', okBig, '缩放=' + sc.toFixed(3) + ' 预览=' + pv.width + '×' + pv.height + ' 合成=' + full.width + '×' + full.height);
+    } catch (e) {
+      log('大文档预览降采样', false, e.message);
+    }
+
+    /* ---------- 43 32 位画笔（Float32 笔尖 + 脏矩形回写） ---------- */
+    try {
+      const d5 = new A.Doc(64, 64, 'floatbrush');
+      d5.precision = '32';
+      const l5 = A.newRaster(d5, '底');
+      d5.addLayer(l5);
+      const r5 = A.Float.stroke(d5, l5, { x: 12, y: 32 }, { x: 52, y: 32 }, {
+        size: 10, hardness: 0.7, flow: 1, opacity: 1, spacing: 0.2, color: { r: 255, g: 0, b: 0 }
+      });
+      A.Float.flushPending(l5);
+      const mid5 = l5.ctx.getImageData(32, 32, 1, 1).data;
+      const f5 = l5.f32.data[(32 * 64 + 32) * 4];
+      const out5 = l5.ctx.getImageData(32, 4, 1, 1).data[3];
+      const e5 = A.Float.stroke(d5, l5, { x: 32, y: 28 }, { x: 32, y: 36 }, {
+        size: 8, hardness: 1, flow: 1, opacity: 1, spacing: 0.2, erase: true
+      });
+      const erased5 = l5.ctx.getImageData(32, 32, 1, 1).data[3];
+      log('32 位画笔', !!r5 && !!e5 && mid5[0] === 255 && mid5[3] === 255 && f5 === 255
+        && out5 === 0 && erased5 === 0,
+        '脏矩形=' + (r5 ? r5.rect.w + '×' + r5.rect.h : '-') + ' 笔迹=' + mid5[0] + ',' + mid5[3]
+        + ' f32=' + f5 + ' 笔外alpha=' + out5 + ' 擦除后=' + erased5);
+    } catch (e) {
+      log('32 位画笔', false, e.message);
+    }
+
+    /* ---------- 44 脏矩形按帧合并 ---------- */
+    try {
+      const d6 = new A.Doc(48, 48, 'coalesce');
+      d6.precision = '32';
+      const l6 = A.newRaster(d6, '底');
+      d6.addLayer(l6);
+      A.Float.stroke(d6, l6, { x: 8, y: 12 }, { x: 20, y: 12 }, {
+        size: 6, hardness: 1, flow: 1, opacity: 1, spacing: 0.5, color: { r: 0, g: 0, b: 255 }, defer: true
+      });
+      A.Float.stroke(d6, l6, { x: 28, y: 34 }, { x: 40, y: 34 }, {
+        size: 6, hardness: 1, flow: 1, opacity: 1, spacing: 0.5, color: { r: 0, g: 0, b: 255 }, defer: true
+      });
+      const before6 = l6.ctx.getImageData(14, 12, 1, 1).data[2];
+      const pending6 = l6._flushRect ? (l6._flushRect.w + '×' + l6._flushRect.h) : '-';
+      const flushed6 = A.Float.flushPending(l6);
+      const after6 = l6.ctx.getImageData(14, 12, 1, 1).data[2];
+      const after26 = l6.ctx.getImageData(34, 34, 1, 1).data[2];
+      log('脏矩形按帧合并', before6 === 0 && after6 === 255 && after26 === 255 && !!flushed6,
+        '合并前画布=' + before6 + ' 待写=' + pending6 + ' 写后=' + after6 + '/' + after26);
+    } catch (e) {
+      log('脏矩形按帧合并', false, e.message);
+    }
+
+    /* ---------- 45 新建文档容量预估 ---------- */
+    try {
+      const small = A.Doc.estimate(1080, 1080);
+      const big = A.Doc.estimate(12000, 12000);
+      const mid = A.Doc.estimate(2000, 1000);
+      const capMP = (A.Prefs && A.Prefs.get('previewMaxMP')) || 40;
+      const wantScale = Math.sqrt((capMP * 1e6) / (12000 * 12000));
+      const ok = small.level === 'ok' && small.scale === 1
+        && big.level === 'huge' && Math.abs(big.scale - wantScale) < 0.02 && big.bytes > 1e9
+        && mid.level === 'ok' && mid.mp === 2;
+      log('文档容量预估', ok,
+        '小=' + small.mp + 'MP/' + small.scale.toFixed(2) + '/' + small.level
+        + ' 大=' + big.mp + 'MP/' + big.scale.toFixed(2) + '/' + big.level
+        + ' 中=' + mid.mp + 'MP/' + mid.level);
+    } catch (e) {
+      log('文档容量预估', false, e.message);
+    }
+
+    /* ---------- 46 降采样预览包含调整图层 ---------- */
+    try {
+      const oldMP = A.Prefs.get('previewMaxMP');
+      A.Prefs.set('previewMaxMP', 0.5);
+      const d7 = new A.Doc(1200, 1200, 'previewAdjust');
+      const l7 = A.newRaster(d7, '底');
+      const g7 = l7.ctx.createLinearGradient(0, 0, 1200, 0);
+      g7.addColorStop(0, '#808080'); g7.addColorStop(1, '#808080');
+      l7.ctx.fillStyle = g7; l7.ctx.fillRect(0, 0, 1200, 1200);
+      d7.addLayer(l7);
+      const before7 = d7.previewCanvas().getContext('2d').getImageData(300, 600, 1, 1).data[0];
+      const adj7 = A.newAdjust(d7, 'brightness', { brightness: 60, contrast: 0 }, '加亮');
+      d7.addLayer(adj7);
+      d7.invalidate();
+      const pv7 = d7.previewCanvas();
+      const after7 = pv7.getContext('2d').getImageData(300, 600, 1, 1).data[0];
+      const scale7 = d7.previewScale();
+      A.Prefs.set('previewMaxMP', oldMP);
+      log('预览含调整图层', scale7 < 1 && pv7.width < 1200 && after7 > before7 + 30,
+        '缩放=' + scale7.toFixed(3) + ' 预览=' + pv7.width + ' 前=' + before7 + ' 后=' + after7);
+    } catch (e) {
+      log('预览含调整图层', false, e.message);
+    }
+
+    /* ---------- 47 批量内存闸门 ---------- */
+    try {
+      const c8 = U.canvas(1200, 1200);
+      c8.getContext('2d').fillStyle = '#3366cc';
+      c8.getContext('2d').fillRect(0, 0, 1200, 1200);
+      const blob8 = await new Promise((res) => c8.toBlob(res, 'image/png'));
+      const f8 = new File([blob8], 'big.png', { type: 'image/png' });
+      const oldCap = A.Prefs.get('batchMaxMP');
+      A.Prefs.set('batchMaxMP', 1);
+      const r8a = await A.Actions.batch([f8], [], { format: 'image/png' });
+      A.Prefs.set('batchMaxMP', oldCap);
+      const r8b = await A.Actions.batch([f8], [], { format: 'image/png' });
+      const skipped8 = r8a.log[0] && r8a.log[0].skipped === true && r8a.log[0].reason === '超出批量上限';
+      const passed8 = r8b.count === 1 && r8b.log[0].ok === true;
+      log('批量内存闸门', skipped8 && passed8 && A.Actions.maxBatchPixels() > 1e6,
+        '闸门=' + Math.round(A.Actions.maxBatchPixels() / 1e6) + 'MP 超限=' + (r8a.log[0] || {}).reason
+        + ' 正常批=' + r8b.count + ' 个');
+    } catch (e) {
+      log('批量内存闸门', false, e.message);
+    }
+
+    /* ---------- 49 预览含图层样式 ---------- */
+    try {
+      const oldMP2 = A.Prefs.get('previewMaxMP');
+      A.Prefs.set('previewMaxMP', 0.5);
+      const d10 = new A.Doc(1200, 1200, 'previewFx');
+      const l10 = A.newRaster(d10, '方块');
+      l10.ctx.fillStyle = '#e63c3c';
+      l10.ctx.fillRect(450, 450, 300, 300);
+      d10.addLayer(l10);
+      const pv0 = d10.previewCanvas();
+      const sumOf = (cv) => {
+        const dd = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+        let s = 0;
+        for (let i = 3; i < dd.length; i += 4) if (dd[i] > 8) s++;
+        return s;
+      };
+      const sum0 = sumOf(pv0);
+      l10.effects = Object.assign({}, l10.effects, { shadow: { on: true, color: '#000000', opacity: 70, blur: 18, dist: 14, angle: 45 } });
+      l10.markDirty();
+      d10.invalidate();
+      const pv1 = d10.previewCanvas();
+      const sum1 = sumOf(pv1);
+      const scaled = pv1.width < 1200;
+      A.Prefs.set('previewMaxMP', oldMP2);
+      log('预览含图层样式', scaled && sum1 > sum0, '缩放=' + pv1.width + ' 无样式覆盖=' + sum0 + ' 有样式覆盖=' + sum1 + ' 激活=' + l10.effectsActive());
+      const smallPv = l10.previewBitmap(0.5);
+      log('预览样式按比例渲染', smallPv.width === Math.round(l10.canvas.width * 0.5), '样式位图=' + smallPv.width + '×' + smallPv.height + ' 原图=' + l10.canvas.width + '×' + l10.canvas.height);
+    } catch (e) {
+      log('预览含图层样式', false, e.message);
+    }
+
+    /* ---------- 64 首选项全键往返 ---------- */
+    try {
+      const keys64 = Object.keys(A.Prefs.all());
+      const before64 = A.Prefs.all();
+      const probe = { undoLimit: 33, autosaveSec: 7, defaultPrecision: '16', previewMaxMP: 55, batchMaxMP: 66, brushSmooth: 0.25, confirmDelete: false, showRulers: false };
+      keys64.forEach((k) => { if (k in probe) A.Prefs.set(k, probe[k]); });
+      const got64 = A.Prefs.all();
+      const ok64 = keys64.every((k) => !(k in probe) || got64[k] === probe[k]);
+      const objSet64 = A.Prefs.set({ undoLimit: 21, brushSmooth: 0.5 });
+      const objOk64 = objSet64.undoLimit === 21 && objSet64.brushSmooth === 0.5 && !Object.keys(objSet64).some((x) => x.length > 24);
+      Object.keys(before64).forEach((k) => A.Prefs.set(k, before64[k]));
+      log('首选项全键往返', ok64 && objOk64 && keys64.length >= 8, '键=' + keys64.length + ' 采样=' + got64.undoLimit + '/' + got64.defaultPrecision + '/' + got64.brushSmooth + ' 对象写=' + objOk64 + ' 还原=' + (A.Prefs.get('undoLimit') === before64.undoLimit));
+    } catch (e) {
+      log('首选项全键往返', false, e.message);
+    }
+
+    /* ---------- 63 批量并发保持顺序 ---------- */
+    try {
+      const mk63 = async (name, color) => {
+        const c = U.canvas(64, 48);
+        const x = c.getContext('2d');
+        x.fillStyle = color; x.fillRect(0, 0, 64, 48);
+        const b = await new Promise((r) => c.toBlob(r, 'image/png'));
+        return new File([b], name, { type: 'image/png' });
+      };
+      const f63 = [await mk63('1.png', '#ff0000'), await mk63('2.png', '#00ff00'), await mk63('3.png', '#0000ff')];
+      const res63 = await A.Actions.batch(f63, [], { format: 'image/png', quality: 1, concurrency: 2, maxVolumeBytes: 1e9 });
+      const names63 = res63.log.map((x) => x.name).join(',');
+      log('批量并发保持顺序', res63.count === 3 && names63 === '1.png,2.png,3.png' && res63.log.every((x) => x.ok),
+        '张数=' + res63.count + ' 顺序=' + names63 + ' 分卷=' + res63.parts);
+    } catch (e) {
+      log('批量并发保持顺序', false, e.message);
+    }
+
+    /* ---------- 62 跳过记录持久化 ---------- */
+    try {
+      A.Actions.clearSkipLog();
+      const d62 = new A.Doc(80, 80, 'p.png');
+      A.Actions.run(d62, [{ t: 'adjust', kind: 'brightness', params: { brightness: 10 }, when: { minW: 900 } }]);
+      const log62 = A.Actions.skipLog();
+      const hit = log62.length === 1 && String(log62[0].reason).indexOf('最小宽') >= 0;
+      A.Actions.clearSkipLog();
+      log('跳过记录持久化', hit && A.Actions.skipLog().length === 0,
+        '条数=' + log62.length + ' 原因=' + (log62[0] ? log62[0].reason : '-') + ' 清空后=' + A.Actions.skipLog().length);
+    } catch (e) {
+      log('跳过记录持久化', false, e.message);
+    }
+
+    /* ---------- 61 预检 CSV 导出 ---------- */
+    try {
+      const rows61 = [
+        { name: 'a,b.png', w: 320, h: 180, px: 57600, type: 'png', over: false },
+        { name: 'c"d.jpg', w: 10, h: 10, px: 100, type: 'jpg', over: true }
+      ];
+      const csv61 = A.Actions.preflightCsv(rows61);
+      const lines = csv61.split('\r\n');
+      const ok61 = lines.length === 3 && lines[0].indexOf('文件名') >= 0 && lines[1].indexOf('"a,b.png"') >= 0 &&
+        lines[2].indexOf('"c""d.jpg"') >= 0 && lines[2].indexOf(',是') >= 0 && csv61.charCodeAt(0) === 0xFEFF;
+      log('预检 CSV 导出', ok61, '行数=' + lines.length + ' 首行=' + lines[0].slice(0, 24) + ' 转义=' + (lines[2] || '').slice(0, 12));
+    } catch (e) {
+      log('预检 CSV 导出', false, e.message);
+    }
+
+    /* ---------- 60 预检批量勾选 ---------- */
+    try {
+      const rows60 = [{ over: true, px: 900 }, { over: false, px: 100 }, { over: false, px: 400 }];
+      const all60 = A.Actions.pickRows(rows60, 'all').join(',');
+      const none60 = A.Actions.pickRows(rows60, 'none').join(',');
+      const ok60 = A.Actions.pickRows(rows60, 'ok').join(',');
+      const sorted60 = rows60.map((r, i) => i).sort((a, b) => rows60[b].px - rows60[a].px).join(',');
+      log('预检批量勾选', all60 === 'true,true,true' && none60 === 'false,false,false' && ok60 === 'false,true,true' && sorted60 === '0,2,1',
+        '全选=' + all60 + ' 全不选=' + none60 + ' 只选未超限=' + ok60 + ' 排序=' + sorted60);
+    } catch (e) {
+      log('预检批量勾选', false, e.message);
+    }
+
+    /* ---------- 59 预检逐张标记超限 ---------- */
+    try {
+      const big = U.canvas(320, 180);
+      const small = U.canvas(100, 50);
+      const pb = await new Promise((r) => big.toBlob(r, 'image/png'));
+      const ps = await new Promise((r) => small.toBlob(r, 'image/png'));
+      const pre59 = await A.Actions.preflight([new File([pb], 'big.png', { type: 'image/png' }), new File([ps], 'small.png', { type: 'image/png' })], { maxPixels: 10000 });
+      const overFlags = pre59.rows.map((r) => r.over).join(',');
+      const keep = pre59.rows.filter((r) => !r.over).map((r) => r.name).join(',');
+      log('预检逐张标记超限', pre59.over === 1 && overFlags === 'true,false' && keep === 'small.png' && pre59.rows[1].px === 5000,
+        '标记=' + overFlags + ' 保留=' + keep + ' 小图=' + pre59.rows[1].px);
+    } catch (e) {
+      log('预检逐张标记超限', false, e.message);
+    }
+
+    /* ---------- 58 文件头读尺寸 + 批量预检 ---------- */
+    try {
+      const c58 = U.canvas(320, 180);
+      c58.getContext('2d').fillStyle = '#123456';
+      c58.getContext('2d').fillRect(0, 0, 320, 180);
+      const blob58 = await new Promise((r) => c58.toBlob(r, 'image/png'));
+      const head58 = await blob58.slice(0, 4096).arrayBuffer();
+      const size58 = U.readImageSize(head58);
+      const file58 = new File([blob58], 'pre.png', { type: 'image/png' });
+      const pre58 = await A.Actions.preflight([file58, file58], { maxPixels: 10000 });
+      const pre58ok = await A.Actions.preflight([file58], { maxPixels: 1e9 });
+      log('文件头读尺寸 + 批量预检', !!size58 && size58.w === 320 && size58.h === 180 && pre58.count === 2 && pre58.over === 2 && pre58ok.over === 0 && pre58ok.total === 320 * 180,
+        '尺寸=' + (size58 ? size58.w + '×' + size58.h : '-') + ' 预检=' + pre58.count + '张/' + (pre58.total / 1e3).toFixed(0) + 'k像素 超限=' + pre58.over + '/' + pre58ok.over);
+    } catch (e) {
+      log('文件头读尺寸 + 批量预检', false, e.message);
+    }
+
+    /* ---------- 57 条件分组嵌套 ---------- */
+    try {
+      const nested = A.Actions.composeFilter([
+        { kind: 'nameHas', value: 'photo' },
+        { group: 'any', rows: [{ kind: 'minW', value: '5000' }, { kind: 'format', value: 'png' }] }
+      ], 'all');
+      const d57png = new A.Doc(200, 100, 'photo.png');
+      d57png.sourceType = 'png';
+      const d57jpg = new A.Doc(200, 100, 'photo.jpg');
+      d57jpg.sourceType = 'jpg';
+      const d57big = new A.Doc(6000, 100, 'photo.jpg');
+      d57big.sourceType = 'jpg';
+      const pngOk = A.Actions.matchDoc(d57png, nested);
+      const jpgBad = A.Actions.matchDoc(d57jpg, nested);
+      const bigOk = A.Actions.matchDoc(d57big, nested);
+      const anyOnly = A.Actions.composeFilter([{ group: 'any', rows: [{ kind: 'minW', value: '5000' }, { kind: 'format', value: 'png' }] }], 'all');
+      const anyPng = A.Actions.matchDoc(d57png, anyOnly);
+      log('条件分组嵌套', pngOk && !jpgBad && bigOk && anyPng,
+        'png=' + pngOk + ' 小jpg=' + jpgBad + ' 大jpg=' + bigOk + ' 单组=' + anyPng);
+    } catch (e) {
+      log('条件分组嵌套', false, e.message);
+    }
+
+    /* ---------- 56 步骤条件未命中留下记录 ---------- */
+    try {
+      const d56 = new A.Doc(100, 100, 'tiny.png');
+      const l56 = A.newRaster(d56, '底');
+      l56.ctx.fillStyle = '#808080';
+      l56.ctx.fillRect(0, 0, 100, 100);
+      d56.addLayer(l56);
+      const before56 = l56.ctx.getImageData(5, 5, 1, 1).data[0];
+      const n56 = A.Actions.run(d56, [
+        { t: 'adjust', kind: 'brightness', params: { brightness: 60, contrast: 0 }, when: { minW: 500 } },
+        { t: 'adjust', kind: 'brightness', params: { brightness: 20, contrast: 0 } }
+      ]);
+      const after56 = l56.ctx.getImageData(5, 5, 1, 1).data[0];
+      const sk = A.Actions.skips;
+      log('步骤条件未命中留痕', n56 === 1 && sk.length === 1 && sk[0].reason.indexOf('最小宽') >= 0 && after56 > before56 && after56 < 170,
+        '步数=' + n56 + ' 跳过=' + sk.length + ' 原因=' + (sk[0] ? sk[0].reason : '-') + ' 后=' + after56);
+    } catch (e) {
+      log('步骤条件未命中留痕', false, e.message);
+    }
+
+    /* ---------- 55 条件失败定位 ---------- */
+    try {
+      const d55 = new A.Doc(200, 100, 'small.png');
+      d55.sourceType = 'png';
+      const when = A.Actions.composeFilter([{ kind: 'minW', value: '500' }, { kind: 'format', value: 'jpg' }], 'all');
+      const diag = A.Actions.explainFilter(d55, when);
+      const kinds = (diag.failed || []).map((f) => f.kind).join(',');
+      const okDoc = A.Actions.explainFilter(d55, A.Actions.composeFilter([{ kind: 'maxW', value: '500' }], 'all'));
+      log('条件失败定位', diag.ok === false && kinds.indexOf('minW') >= 0 && kinds.indexOf('format') >= 0 && okDoc.ok === true && okDoc.failed.length === 0,
+        '放行=' + diag.ok + ' 未过=' + kinds + ' 正常=' + okDoc.ok);
+    } catch (e) {
+      log('条件失败定位', false, e.message);
+    }
+
+    /* ---------- 54 条件组合器（多行 → 条件树） ---------- */
+    try {
+      const rows = [{ kind: 'minW', value: '500' }, { kind: 'format', value: 'png' }];
+      const all = A.Actions.composeFilter(rows, 'all');
+      const any = A.Actions.composeFilter(rows, 'any');
+      const d54 = new A.Doc(200, 100, 'small.png');
+      d54.sourceType = 'png';
+      const allHit = A.Actions.matchDoc(d54, all);
+      const anyHit = A.Actions.matchDoc(d54, any);
+      const one = A.Actions.composeFilter([{ kind: 'maxLayers', value: '2' }], 'all');
+      const oneHit = A.Actions.matchDoc(d54, one);
+      const empty = A.Actions.composeFilter([], 'all');
+      log('条件组合器（多行）', all && any && allHit === false && anyHit === true && oneHit && empty === null,
+        '同时=' + allHit + ' 任一=' + anyHit + ' 单条=' + oneHit + ' 空=' + (empty === null));
+    } catch (e) {
+      log('条件组合器（多行）', false, e.message);
+    }
+
+    /* ---------- 53 条件模板 + 类型嗅探 ---------- */
+    try {
+      const f = A.Actions.saveFilter('模板A', { minW: 100, mode: 'any' });
+      const list = A.Actions.filters();
+      const got = A.Actions.getFilter(f.id);
+      const hit = A.Actions.matchDoc({ name: 'x', width: 200, height: 100, layers: [] }, got.when);
+      A.Actions.removeFilter(f.id);
+      const gone = !A.Actions.getFilter(f.id);
+      const sniffPng = A.Actions.sourceTypeOf({ type: 'image/png', name: 'a.bin' });
+      const sniffJpg = A.Actions.sourceTypeOf({ type: 'image/jpeg', name: 'a.bin' });
+      const dSn = new A.Doc(10, 10, 'noext');
+      dSn.sourceType = 'jpg';
+      const sniffMatch = A.Actions.matchDoc(dSn, { format: 'jpg' });
+      log('条件模板 + 类型嗅探', !!got && list.length >= 1 && hit && gone && sniffPng === 'png' && sniffJpg === 'jpg' && sniffMatch,
+        '模板=' + list.length + ' 命中=' + hit + ' 删除=' + gone + ' 嗅探=' + sniffPng + '/' + sniffJpg + ' 无扩展名=' + sniffMatch);
+    } catch (e) {
+      log('条件模板 + 类型嗅探', false, e.message);
+    }
+
+    /* ---------- 52 动作按 id 引用 + 格式/图层数条件 ---------- */
+    try {
+      A.Actions.start();
+      A.Actions.record({ t: 'adjust', kind: 'brightness', params: { brightness: -60, contrast: 0 } });
+      A.Actions.stop('测试·压暗');
+      const libR = A.Actions.library().filter((x) => x.name === '测试·压暗')[0];
+      A.Actions.rename(libR.id, '测试·压暗（改名）');
+      const dRef = new A.Doc(8, 8, 'photo.JPG');
+      const lRef = A.newRaster(dRef, '底');
+      lRef.ctx.fillStyle = '#909090';
+      lRef.ctx.fillRect(0, 0, 8, 8);
+      dRef.addLayer(lRef);
+      const bRef = lRef.ctx.getImageData(2, 2, 1, 1).data[0];
+      const nRef = A.Actions.run(dRef, [{ t: 'action', ref: libR.id, name: '旧名字' }]);
+      const aRef = lRef.ctx.getImageData(2, 2, 1, 1).data[0];
+      const fmtOk = A.Actions.matchDoc(dRef, { format: 'jpg' });
+      const fmtBad = A.Actions.matchDoc(dRef, { format: 'png' });
+      const layerOk = A.Actions.matchDoc(dRef, { minLayers: 1, maxLayers: 2 });
+      const layerBad = A.Actions.matchDoc(dRef, { minLayers: 3 });
+      A.Actions.remove(libR.id);
+      log('动作按 id 引用 + 格式条件', nRef === 1 && aRef < bRef && fmtOk && !fmtBad && layerOk && !layerBad,
+        '前=' + bRef + ' 后=' + aRef + ' jpg=' + fmtOk + ' png=' + fmtBad + ' 图层=' + layerOk + '/' + layerBad);
+    } catch (e) {
+      log('动作按 id 引用 + 格式条件', false, e.message);
+    }
+
+    /* ---------- 51 动作套动作 ---------- */
+    try {
+      A.Actions.start();
+      A.Actions.record({ t: 'adjust', kind: 'brightness', params: { brightness: 60, contrast: 0 } });
+      A.Actions.stop('测试·加亮');
+      const libD = A.Actions.library().filter((x) => x.name === '测试·加亮')[0];
+      const dSub = new A.Doc(8, 8, 'nested');
+      const lSub = A.newRaster(dSub, '底');
+      lSub.ctx.fillStyle = '#808080';
+      lSub.ctx.fillRect(0, 0, 8, 8);
+      dSub.addLayer(lSub);
+      const beforeSub = lSub.ctx.getImageData(2, 2, 1, 1).data[0];
+      const nSub = A.Actions.run(dSub, [{ t: 'action', name: '测试·加亮' }]);
+      const afterSub = lSub.ctx.getImageData(2, 2, 1, 1).data[0];
+      const deep = A.Actions.run(dSub, [{ t: 'action', name: '不存在的动作' }]);
+      A.Actions.remove(libD.id);
+      log('动作套动作', !!libD && nSub === 1 && afterSub > beforeSub && deep === 0,
+        '内嵌=' + (libD ? libD.steps.length : 0) + ' 步 前=' + beforeSub + ' 后=' + afterSub + ' 缺失动作步数=' + deep);
+    } catch (e) {
+      log('动作套动作', false, e.message);
+    }
+
+    /* ---------- 50 条件组合（与/或/嵌套） ---------- */
+    try {
+      const dx = new A.Doc(300, 200, 'wide-photo.png');
+      const and50 = A.Actions.matchDoc(dx, { minW: 500, nameHas: 'photo' });
+      const any50 = A.Actions.matchDoc(dx, { mode: 'any', minW: 500, nameHas: 'photo' });
+      const nest50 = A.Actions.matchDoc(dx, { all: [{ minW: 200 }, { any: [{ nameHas: 'nomatch' }, { maxH: 400 }] }] });
+      const arr50 = A.Actions.matchDoc(dx, [{ minW: 100 }, { nameNot: 'raw' }]);
+      log('条件组合（与/或/嵌套）', !and50 && any50 && nest50 && arr50,
+        '同时=' + and50 + ' 任一=' + any50 + ' 嵌套=' + nest50 + ' 数组=' + arr50);
+    } catch (e) {
+      log('条件组合（与/或/嵌套）', false, e.message);
+    }
+
+    /* ---------- 48 批量分卷 ZIP ---------- */
+    try {
+      const mk = async (name, size) => {
+        const cc = U.canvas(size, size);
+        const cx = cc.getContext('2d');
+        const g = cx.createLinearGradient(0, 0, size, 0);
+        g.addColorStop(0, '#112233'); g.addColorStop(1, '#aabbcc');
+        cx.fillStyle = g; cx.fillRect(0, 0, size, size);
+        const bb = await new Promise((res) => cc.toBlob(res, 'image/png'));
+        return new File([bb], name, { type: 'image/png' });
+      };
+      const files9 = [await mk('a.png', 200), await mk('b.png', 200), await mk('c.png', 200)];
+      const r9 = await A.Actions.batch(files9, [], { format: 'image/png', maxVolumeBytes: 8 * 1024 * 1024 });
+      const many9 = await A.Actions.batch(files9, [], { format: 'image/png', maxVolumeBytes: 5 });
+      log('批量分卷 ZIP', r9.parts === 1 && r9.count === 3 && many9.parts === 3 && many9.count === 3,
+        '单卷=' + r9.parts + '（' + r9.count + ' 个） 多卷=' + many9.parts + '（' + many9.count + ' 个）');
+    } catch (e) {
+      log('批量分卷 ZIP', false, e.message);
+    }
+  } catch (e) {
+    log('未捕获异常：' + e.message, false, String(e.stack || '').split('\n')[1] || '');
+    if (window.console) console.error(e);
+  }
+})();
+</script>
+</body>
+</html>

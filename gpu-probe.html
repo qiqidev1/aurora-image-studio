@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>ORT GPU 探针</title>
+<style>body{background:#0c1018;color:#d6e2f2;font:13px/1.6 Consolas,monospace;padding:18px}pre{white-space:pre-wrap}</style>
+</head><body><pre id="out">running…</pre>
+<script>
+const out = document.getElementById('out');
+const log = (s) => { out.textContent += '\n' + s; };
+(async () => {
+  try {
+    log('navigator.gpu = ' + !!navigator.gpu);
+    let adapter = null;
+    if (navigator.gpu) { try { adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }); } catch (e) { log('requestAdapter error: ' + e.message); } }
+    log('adapter = ' + (adapter ? 'yes' : 'no'));
+    await new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'vendor/ort/ort.webgpu.min.js'; s.onload = res; s.onerror = () => rej(new Error('script load fail')); document.head.appendChild(s); });
+    log('ort loaded, version=' + ort.env.versions.web);
+    ort.env.wasm.numThreads = 1; ort.env.wasm.simd = true;
+    ort.env.wasm.wasmPaths = new URL('vendor/ort/', location.href).href;
+    log('wasmPaths=' + ort.env.wasm.wasmPaths);
+    const buf = await (await fetch('models/u2netp.onnx')).arrayBuffer();
+    log('model bytes=' + buf.byteLength);
+    try {
+      const s1 = await ort.InferenceSession.create(buf, { executionProviders: ['webgpu'], graphOptimizationLevel: 'all' });
+      log('webgpu session OK inputs=' + s1.inputNames.join(','));
+    } catch (e) { log('webgpu session FAIL: ' + e.message); }
+    try {
+      const s2 = await ort.InferenceSession.create(buf, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
+      log('wasm session OK inputs=' + s2.inputNames.join(','));
+    } catch (e) { log('wasm session FAIL: ' + e.message); }
+  } catch (e) { log('FATAL ' + e.message); }
+})();
+</script></body></html>

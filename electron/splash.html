@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  html,body{height:100%;margin:0;background:transparent;overflow:hidden;user-select:none}
+  .card{
+    position:absolute;inset:0;border-radius:18px;overflow:hidden;
+    background:radial-gradient(120% 150% at 12% 8%, #123c3a 0%, #0d1626 46%, #0b0d14 100%);
+    border:1px solid rgba(255,255,255,.10);
+    box-shadow:0 30px 80px rgba(0,0,0,.65), inset 0 1px 0 rgba(255,255,255,.08);
+    font-family:"Segoe UI","Microsoft YaHei UI",system-ui,sans-serif;color:#eef2fb;
+  }
+  .glow{position:absolute;border-radius:50%;filter:blur(46px);opacity:.55}
+  .g1{width:240px;height:240px;left:-70px;top:-80px;background:#2ee6c5}
+  .g2{width:260px;height:260px;right:-80px;top:-90px;background:#6b7bff}
+  .g3{width:240px;height:220px;left:40%;bottom:-140px;background:#d946ef;opacity:.4}
+  .row{position:relative;display:flex;align-items:center;gap:14px;padding:38px 34px 0}
+  .mark{width:58px;height:58px;border-radius:15px;box-shadow:0 10px 24px rgba(46,230,197,.18),0 0 0 1px rgba(255,255,255,.14)}
+  .name{font-size:23px;font-weight:700;letter-spacing:.14em}
+  .sub{font-size:12px;color:#9fb0c9;margin-top:4px;letter-spacing:.08em}
+  .bar{position:relative;margin:34px 34px 0;height:3px;border-radius:3px;background:rgba(255,255,255,.09);overflow:hidden}
+  .bar i{position:absolute;inset:0;width:40%;border-radius:3px;background:linear-gradient(90deg,#2ee6c5,#6b7bff,#e879f9);animation:run 1.15s ease-in-out infinite}
+  @keyframes run{0%{transform:translateX(-110%)}100%{transform:translateX(280%)}}
+  .foot{position:absolute;left:34px;right:34px;bottom:24px;display:flex;justify-content:space-between;align-items:center;font-size:11px;color:#7f8da5;letter-spacing:.06em}
+  .dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:#2ee6c5;margin-right:7px;box-shadow:0 0 10px #2ee6c5}
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="glow g1"></div><div class="glow g2"></div><div class="glow g3"></div>
+    <div class="row">
+      <img class="mark" src="../assets/icon.png" alt="">
+      <div>
+        <div class="name">AURORA</div>
+        <div class="sub">极光图像 · 专业修图，全部免费</div>
+      </div>
+    </div>
+    <div class="bar"><i></i></div>
+    <div class="foot"><span><span class="dot"></span>正在准备本地引擎</span><span id="ver">v1.0</span></div>
+  </div>
+  <script>
+    if (window.auroraDesktop && window.auroraDesktop.version) {
+      document.getElementById('ver').textContent = 'v' + window.auroraDesktop.version;
+    }
+    // preload 在 splash 里同样生效，兜底用 hash 传版本
+    const m = location.hash.match(/v=([\d.]+)/);
+    if (m) document.getElementById('ver').textContent = 'v' + m[1];
+  </script>
+</body>
+</html>
