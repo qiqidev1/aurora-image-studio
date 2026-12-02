@@ -62,16 +62,11 @@ jobs:
         shell: pwsh
         run: |
           $ver = '${{ steps.meta.outputs.version }}'
-          $out = "Aurora-src-$ver"
-          New-Item -ItemType Directory -Force -Path $out | Out-Null
-          foreach ($f in (git ls-files)) {
-            $dest = Join-Path $out $f
-            $dir = Split-Path $dest -Parent
-            if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
-            Copy-Item -LiteralPath $f -Destination $dest -Force
-          }
-          Compress-Archive -Path $out -DestinationPath "$out.zip" -CompressionLevel Optimal
-          Get-Item "$out.zip" | Select-Object Name, Length | Format-List
+          $zip = "Aurora-src-$ver.zip"
+          # 用 git archive 而不是逐文件 Copy-Item：中文文件名（启动.bat）在默认 core.quotepath
+          # 下会被 git ls-files 输出成 "\345\220\257..." 这种转义形式，逐文件复制会失败。
+          git archive --format=zip --prefix="Aurora-src-$ver/" -o $zip HEAD
+          Get-Item $zip | Select-Object Name, Length | Format-List
 
       - name: Extract changelog section
         id: notes
