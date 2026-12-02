@@ -26,3 +26,6 @@ pack.err
 pack.out
 *.err
 *.out
+
+# 发版时由 tools/release-notes.mjs 生成的正文
+RELEASE_NOTES.md

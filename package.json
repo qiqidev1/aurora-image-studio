@@ -17,6 +17,7 @@
     "audit": "node tools/audit.js",
     "lint": "node tools/lint.js",
     "bump": "node tools/bump.mjs",
+    "notes": "node tools/release-notes.mjs --write",
     "verify": "node tools/audit.js && node tools/lint.js",
     "deps": "node tools/fetch-ort.mjs",
     "postinstall": "node tools/fetch-ort.mjs"
