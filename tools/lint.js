@@ -26,6 +26,7 @@ const allowConsole = new Set(['js/plugin.js']);      /* 脚本面板的一条调
 const cliDir = /^(tools\/|serve\.mjs|electron\/)/;   /* CLI 脚本打印日志是本职 */
 const selfFile = 'tools/lint.js';
 const codeExt = /\.(js|mjs|cjs|ps1)$/;
+const docFile = /\.(md|txt)$/;                        /* 文档只查编码与排版，不查代码残留 */
 const crlfOk = /^installer\//;                        /* IExpress 生成的脚本保留 CRLF */
 
 for (const file of targets) {
@@ -42,9 +43,12 @@ for (const file of targets) {
     if (line.length > 240) warn(file + ':' + n, '行过长 ' + line.length + ' 字符');
     if (/[ \t]+$/.test(line)) warn(file + ':' + n, '行尾空白');
     if (/\t/.test(line)) warn(file + ':' + n, '含制表符');
-    if (file !== selfFile && /\bdebugger\b/.test(line)) err(file + ':' + n, '残留 debugger');
-    if (/console\.(log|debug)\(/.test(line) && !allowConsole.has(file) && !cliDir.test(file)) err(file + ':' + n, '残留 console.log');
-    if (/\bTODO\b|\bFIXME\b/.test(line)) warn(file + ':' + n, '未完成标记');
+    /* 文档里会正当地列举这些词（如质量门表格），只对代码检查 */
+    if (!docFile.test(file)) {
+      if (file !== selfFile && /\bdebugger\b/.test(line)) err(file + ':' + n, '残留 debugger');
+      if (/console\.(log|debug)\(/.test(line) && !allowConsole.has(file) && !cliDir.test(file)) err(file + ':' + n, '残留 console.log');
+      if (/\bTODO\b|\bFIXME\b/.test(line)) warn(file + ':' + n, '未完成标记');
+    }
     if (/[^\x00-\x7F]/.test(line) && /\\u[0-9a-fA-F]{4}/.test(line) && file !== selfFile) warn(file + ':' + n, '中文里混了 \\u 转义');
   });
 

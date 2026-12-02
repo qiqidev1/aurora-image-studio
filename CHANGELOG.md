@@ -3,6 +3,11 @@
 版本号只写在一处（`package.json`），其余由 `node tools/bump.mjs <ver>` 同步。
 每版的完整自检项数与验证方式见 [README](README.md) 与 [docs/dev.md](docs/dev.md)。
 
+## Unreleased
+- 文档：补齐仓库说明层——`CONTRIBUTING.md`、`SECURITY.md`、`docs/architecture.md`（模块/坐标系/不变量）、`docs/api.md`（全部命名空间方法）、`docs/build.md`（打包、改号、签名、IExpress 五步、11 项发布清单）、`docs/shortcuts.md`（九张键位表）、`docs/faq.md`。
+- 仓库：Issue 表单（Bug / 建议）、PR 模板、`dependabot.yml`、`release.yml`（tag 触发：版本校验 → 质量门 → 源码包 → CHANGELOG 摘要 → Release）。
+- README：加目录、「它是什么 / 不是什么」、十秒了解、能力全景矩阵、文档索引、质量门表、路线图与致谢。
+
 ## 2.37.0
 - 批量：小并发 worker 池（默认 2，最多 4），结果按原顺序合并，分卷在合并阶段落盘；`onProgress` 逐张进度；预检表格超 200 行只渲染前 200（可「显示全部」）。
 - 批量：条件支持嵌套分组（全部/任一 + 组内条件）；`explainFilter()` 给出跳过原因；动作步骤条件未命中会记进 `skips` 并在套用提示里报数。

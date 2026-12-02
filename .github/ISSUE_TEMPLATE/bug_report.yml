@@ -1,0 +1,84 @@
+name: Bug 报告
+description: 功能不对、报错、崩溃、界面错位——用这个模板
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈。**提交前请确认**：用的是最新版（帮助 → 关于）、并且已经试过硬刷新（`Ctrl+F5`）。
+        请不要贴真实的身份证 / 客户素材；复现材料请用最小合成图。
+  - type: dropdown
+    id: build
+    attributes:
+      label: 运行方式
+      description: 你是怎么跑 Aurora 的？
+      options:
+        - 安装包（%LOCALAPPDATA%\Programs\Aurora）
+        - 免安装绿色版（解压的 Aurora-win32-x64）
+        - Web 版（npm run web / 启动.bat）
+        - 从源码跑 Electron（npm start）
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 版本号
+      description: 帮助 → 关于 里显示的版本（例如 v2.37.0）
+      placeholder: v2.37.0
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: 系统与浏览器
+      description: Windows 版本、浏览器/Electron 版本、显卡（涉及 AI 或大图时必填）
+      placeholder: Windows 11 23H2 / Edge 131 / RTX 3060
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 从"新建文档"开始，一步一行，能让我照着做出来
+      placeholder: |
+        1. 新建 800×600
+        2. 加文字图层，输入 ABC
+        3. 工具选「文字沿路径」，拖节点
+      render: markdown
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望结果
+      placeholder: 节点跟随鼠标
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际结果
+      description: 报错请贴控制台原文（桌面版 `Ctrl+Shift+I`）；崩溃请贴日志最后 40 行
+      placeholder: 节点跳到画布左上角，控制台报 TypeError: ...
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: 附件与补充
+      description: 截图 / 录屏 / 最小复现文件（拖进来即可）。日志路径：%APPDATA%\AuroraImageStudio\logs\
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 自查
+      options:
+        - label: 我用的是最新版
+          required: true
+        - label: 我搜过已有 Issue，没有重复
+          required: true
+        - label: 附件里不含真实个人信息或客户素材
+          required: true

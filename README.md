@@ -24,11 +24,44 @@ npm start          # Electron 桌面版（app:// 协议）
 npm run verify     # 静态审计 + 代码规范（提交前跑）
 ```
 
+## 目录
+
+- [它是什么 / 不是什么](#它是什么--不是什么) · [十秒了解](#十秒了解)
+- [桌面版（Windows）](#桌面版windows) · [快速开始](#快速开始)
+- [能力全景](#能力全景) · [版本功能明细（2.1 → 2.37）](#版本功能明细21--237)
+- [刻意不做的事](#刻意不做的事) · [快捷键](#快捷键) · [目录结构](#目录结构)
+- [自检与质量门](#自检与质量门) · [路线图](#路线图)
+- [参与贡献](#参与贡献) · [安全](#安全) · [致谢](#致谢) · [ License 与声明](#license-与声明)
+- **文档**：[架构](docs/architecture.md) · [引擎 API](docs/api.md) · [构建与发布](docs/build.md) · [快捷键总表](docs/shortcuts.md) · [常见问题](docs/faq.md) · [开发笔记](docs/dev.md) · [变更日志](CHANGELOG.md) · [贡献指南](CONTRIBUTING.md) · [安全策略](SECURITY.md)
+
+---
+
+## 它是什么 / 不是什么
+
+| 是 | 不是 |
+| --- | --- |
+| 一个能日常修图的**免费桌面 + Web 编辑器**：22 个工具、15 类调整、15 个滤镜、16 种混合、图层样式 8 种、PSD 导入、文字沿路径、本地 AI 抠图、批量动作 | 不是 Photoshop 的替代品：没有 Camera Raw 引擎级的画质、没有智能对象编辑、没有完整印前色彩管理 |
+| 一个**零依赖、零构建**的纯前端引擎：clone 下来用浏览器就能开，改一行刷新就见效 | 不是 Web 框架项目：没有打包器、没有 TypeScript、没有 `node_modules` 才能跑的代码路径 |
+| **离线优先**：AI 抠图在本机推理，不上传图片，不含任何统计上报 | 不是云服务：没有账号、没有同步、没有协作、没有生成式 AI |
+| **可读源码**：68 个文件、约 2.9 万行，逻辑集中在 `js/` 下 12 个文件 | 不是插件生态：插件是本地 JS 函数注册，不能从网上下载安装 |
+
+## 十秒了解
+
+```text
+安装包 139 MB  →  双击  →  %LOCALAPPDATA%\Programs\Aurora  →  桌面 Aurora 图标
+                                  ↓
+              左侧工具栏 22 个工具 · 上方选项栏 · 右侧图层/颜色/历史 · 中间画布
+                                  ↓
+      Ctrl+K 搜命令 · Ctrl+, 首选项 · Ctrl+Shift+S 导出 · Ctrl+Z 撤销 50 步
+```
+
 ---
 
 ## 桌面版（Windows）
 
-Aurora 现在是一个真正的桌面应用（Electron 45，v2.37.0）：
+<img src="docs/app-icon.png" width="88" align="right" alt="Aurora 应用图标">
+
+Aurora 现在是一个真正的桌面应用（Electron 45，v2.37.0）。图标是自绘的多尺寸 ICO（16–256），由 `tools/patch-exe.mjs` 在打包后写入 exe 与安装包，版本信息也一并写入——所以「属性 → 详细信息」里看到的是真实版本而不是 `electron.exe`。
 
 ```bat
 cd aurora
@@ -125,7 +158,22 @@ npm run web          # 或 node serve.mjs 8765
 
 ---
 
-## 功能对照
+## 能力全景
+
+一张表看清现在有什么。想按版本看演进，跳到 [版本功能明细](#版本功能明细21--237)。
+
+| 模块 | 数量 | 清单 |
+| --- | --- | --- |
+| 工具 | **22** | 移动、矩形选框、套索、多边形套索、钢笔、魔棒、裁剪、吸管、画笔、铅笔、橡皮、仿制图章、涂抹、模糊、减淡、加深、渐变、油漆桶、文字、形状、抓手、缩放 |
+| 调整 | **15** | 亮度/对比度、色阶、曲线（RGB/R/G/B）、色相/饱和度、色彩平衡、自然饱和度、曝光度、阈值、色调分离、反相、去色、渐变映射、照片滤镜、黑白、Camera Raw（14 项参数） |
+| 滤镜 | **15** | 高斯模糊、动感模糊、锐化、添加杂色、中间值、浮雕、查找边缘、高反差保留、马赛克、暗角、色差、故障风、柔光泛光、清晰度、怀旧老照片 |
+| 混合模式 | **16** | 正常、正片叠底、滤色、叠加、变暗、变亮、颜色减淡、颜色加深、强光、柔光、差值、排除、色相、饱和度、颜色、明度（浮点合成） |
+| 图层样式 | **8** | 投影、外发光、描边、内阴影、斜面浮雕、颜色叠加、图案叠加（4 种图案）、渐变叠加（线性/径向），可调叠加顺序 |
+| 导出格式 | **7** | PNG（8/16 位）、JPEG、WebP、AVIF（内核支持时）、TIFF·CMYK、TIFF·16 位 RGB（带 sRGB ICC）、`.aurora` 工程 |
+| 导入格式 | **6** | PNG（8/16 位）、JPEG、WebP、GIF、BMP、PSD（合成图 / 保留图层）+ 拖放与剪贴板粘贴 |
+| 一键功能 | **15** | 证件照、智能抠图、AI 抠图、九宫格、长图拼接、批量水印、电商白底、压缩到指定大小、社交尺寸、2×/3× 放大、圆角图标、一键增强、批量处理、动作库、快捷键表 |
+| 自动化 | 动作 + 条件 | 录制任意命令为动作，支持嵌套动作（深度 5）、条件规则（宽/高/名/格式/图层数，支持与/或与嵌套分组）、批量并发 2–4、分卷 ZIP、CSV 预检、跳过留档 |
+| 精度 | 8 / 16 / 32 位 | 8 位主画布；16 位精度模式下调整/滤镜高精度计算 + 4×4 抖动回写；32 位浮点用于合成（16 混合）、画笔、油漆桶、整幅调整 |
 
 ### 核心编辑（对标 PS 基础盘）
 
@@ -164,7 +212,11 @@ npm run web          # 或 node serve.mjs 8765
 
 ![图层样式](docs/layer-style.png)
 
-### 2.1 新增（面向多领域工作流）
+## 版本功能明细（2.1 → 2.37）
+
+每个版本只列**这一版新增**的东西。完整历史（含 2.0 之前）见 [CHANGELOG.md](CHANGELOG.md)。
+
+### 2.1（面向多领域工作流）
 
 | 新能力 | 说明 |
 | --- | --- |
@@ -553,22 +605,24 @@ npm run web          # 或 node serve.mjs 8765
 
 ## 快捷键
 
+完整键位（工具、文件、编辑、图层、选择、视图、画笔、路径、面板共九张表）见 **[docs/shortcuts.md](docs/shortcuts.md)**。最常用的：
+
 | 键 | 工具 | 键 | 工具 |
 | --- | --- | --- | --- |
-| V | 移动 | B | 画笔 |
-| M | 选框 | N | 铅笔 |
-| L | 套索 | E | 橡皮 |
-| W | 魔棒 | S | 克隆 |
-| C | 裁剪 | R | 涂抹 |
-| I | 吸管 | J | 模糊 |
-| G | 渐变 | O | 减淡/加深 |
-| K | 油漆桶 | T | 文字 |
-| U | 形状 | H | 抓手 |
-| Z | 缩放 | | |
+| `V` | 移动 | `B` | 画笔 |
+| `M` | 矩形选框 | `N` | 铅笔 |
+| `L` | 套索 | `E` | 橡皮 |
+| `P` | 钢笔 | `S` | 仿制图章 |
+| `W` | 魔棒 | `R` | 涂抹 |
+| `C` | 裁剪 | `J` | 模糊 |
+| `I` | 吸管 | `O` | 减淡 / 加深 |
+| `G` | 渐变 | `T` | 文字 |
+| `K` | 油漆桶 | `U` | 形状 |
+| `H` | 抓手 | `Z` | 缩放 |
 
-常用：`Ctrl+Z` 撤销、`Ctrl+Shift+Z` / `Ctrl+Y` 重做、`Ctrl+A` 全选、`Ctrl+D` 取消选择、`Ctrl+Shift+I` 反选、`Ctrl+J` 复制图层、`Ctrl+Shift+N` 新建图层、`Ctrl+E` 向下合并、`Ctrl+Shift+E` 合并可见、`Ctrl+Alt+Shift+E` 盖印、`Ctrl+S` 保存工程、`Ctrl+Shift+S` 导出、`Ctrl+O` 打开、`Ctrl+N` 新建、`Ctrl+Shift+C/V` 复制/粘贴合并、`[` `]` 调笔刷、`0–9` 调不透明度、`空格` 临时抓手、`Alt+滚轮` 缩放、`Enter` 确认文字/变换、`Esc` 取消。
+命令类：`Ctrl+N` 新建 · `Ctrl+O` 打开 · `Ctrl+S` 导出 PNG · `Ctrl+Shift+S` 导出对话框 · `Ctrl+Z` 撤销 · `Ctrl+Y` 重做 · `Ctrl+A` 全选 · `Ctrl+D` 取消选择 · `Ctrl+Shift+I` 反选 · `Ctrl+T` 自由变换 · `Ctrl+J` 复制图层 · `Ctrl+E` 向下合并 · `Ctrl+K` 命令面板 · `Ctrl+,` 首选项 · `[` `]` 笔刷大小 · `0`–`9` 不透明度 · `空格` 临时抓手 · `Alt+滚轮` 缩放。
 
-2.0 追加：`Ctrl+K` 命令面板、`Ctrl+'` 切换网格、`F5` 重载页面（桌面版）、`Ctrl+Shift+I` 开发者工具（桌面版）。
+> `Ctrl+R`（标尺）与 `F5`（重载）只在桌面版可用，浏览器会先把这两个键吃掉。
 
 ---
 
@@ -576,62 +630,120 @@ npm run web          # 或 node serve.mjs 8765
 
 ```
 aurora/
-├─ index.html          外壳与 DOM 契约
-├─ css/app.css         基础布局（PS 同构骨架）
-├─ css/aurora-skin.css 2.0 视觉层：极光/玻璃/明暗主题/命令面板/图层样式
-├─ electron/main.js    桌面端主进程：窗口、闪屏、原生导出、重载快捷键
-├─ electron/preload.js 暴露 window.auroraDesktop
-├─ electron/splash.html 启动闪屏
-├─ js/core.js          文档/图层/历史/选区/混合模式/工程序列化
-├─ js/adjust.js        14 种调整 + 15 种滤镜（纯 JS 像素处理）
-├─ js/paint.js         22 种工具（含钢笔）、画笔引擎、选区蚂蚁线、变换/裁剪
-├─ js/psd.js           PSD 导入：合成图，或保留图层与分组（8BPS / RLE / ZIP / 16 位）
-├─ js/actions.js       动作录制与批量处理
-├─ js/ai.js            本地 AI 抠图（onnxruntime-web + u2netp，离线）
-├─ js/extras.js        功能中心（证件照/抠图/切图/水印/压缩/社交尺寸/动作…）
-├─ js/plugin.js         脚本引擎与插件注册
-├─ js/ui.js            菜单、选项栏、面板、对话框、快捷键、渲染循环
-├─ models/u2netp.onnx  本地抠图模型（4.4MB，随软件分发）
-├─ vendor/ort/         onnxruntime-web 的 wasm 运行时（离线）
-├─ assets/             应用图标（png/ico）
-├─ tools/              图标生成、exe 图标/版本写入、打包脚本、测试 PSD 生成
-├─ installer/          IExpress 安装器（install.cmd / uninstall.cmd / payload.zip）
-├─ dist/               打包产物（Aurora-win32-x64/Aurora.exe，免安装）
-├─ serve.mjs           零依赖静态服务器
-├─ 启动.bat            Windows 一键启动（Web 版）
-├─ test.html           引擎自检（30 项断言）
-└─ docs/               截图
+├─ index.html            外壳与 DOM 契约（脚本按依赖顺序引入）
+├─ test.html             引擎自检（87 项，不含 UI 层）
+├─ uismoke.html          UI 冒烟（同源 iframe 驱动真实界面，10 项）
+├─ css/app.css           基础布局（PS 同构骨架）
+├─ css/aurora-skin.css   视觉层：极光/玻璃/明暗主题/命令面板/图层样式
+├─ electron/
+│   ├─ main.js           窗口、闪屏、app:// 协议、原生导出、日志、窗口状态
+│   ├─ preload.js        只暴露 window.auroraDesktop（面极小）
+│   └─ splash.html       启动闪屏
+├─ js/
+│   ├─ core.js           文档/图层/历史/选区/混合/样式/序列化/渲染循环
+│   ├─ color.js          sRGB、ICC 生成与解析
+│   ├─ float.js          Float32 合成（16 混合）+ 32 位笔画/填充
+│   ├─ prefs.js          首选项与自动保存（IndexedDB 优先）
+│   ├─ adjust.js         15 类调整 + 15 个滤镜
+│   ├─ paint.js          22 种工具、画笔引擎、选区、变换、裁剪
+│   ├─ psd.js            PSD 导入（合成图 / 保留图层 / 调整层 / 智能对象）
+│   ├─ actions.js        动作录制、条件规则、批量处理、预检
+│   ├─ ai.js             本地 AI 抠图（ORT + u2netp，WebGPU→WASM 回退）
+│   ├─ plugin.js         脚本引擎与插件注册
+│   ├─ extras.js         功能中心 15 张卡片 + 各类面板
+│   └─ ui.js             菜单、选项栏、面板、对话框、快捷键、帧循环
+├─ models/u2netp.onnx    抠图模型（4.4MB，随仓库分发）
+├─ vendor/ort/           ORT wasm 运行时（postinstall 拉取，不入库）
+├─ assets/               图标（PNG/ICO）
+├─ tools/                audit / lint / bump / sync-dist / patch-exe / sign / gh-push / fetch-ort
+├─ installer/            IExpress 方案（install.cmd、uninstall.cmd、aurora.sed）
+├─ docs/                 文档与截图（architecture/api/build/shortcuts/faq/dev + 9 张 PNG）
+├─ .github/              CI、Release 工作流、Issue/PR 模板、dependabot
+├─ serve.mjs             零依赖静态服务器（含 /download 下载页）
+├─ 启动.bat              Windows 一键启动（Web 版）
+└─ CHANGELOG.md / CONTRIBUTING.md / SECURITY.md / LICENSE
 ```
 
-设计约束：**零第三方依赖、零构建步骤、无后端、可离线**。所有像素处理在浏览器本地完成，不上传任何文件。
+设计约束：**零第三方运行期依赖、零构建步骤、无后端、可离线**。所有像素处理在浏览器本地完成，不上传任何文件。
 
 ---
 
-## 自检
+## 自检与质量门
 
-打开 `http://127.0.0.1:8765/test.html`，会运行 30 项引擎断言（文档/画笔/文字/段落/路径文字/调整/滤镜/选区/蒙版/历史/混合模式/PSD 合成与分层/PSD 调整层/动作库/AI 抠图/序列化）。
+三道门，本地一条命令跑完前两道：
 
-当前状态：**87 / 87 通过**（AI 一项首跑约 4–5 秒，WebGPU 可用时约 3.6 秒；需要加载 27MB wasm 运行时与 4.4MB 模型）。
+```powershell
+npm run verify      # = audit + lint
+```
+
+| 门 | 命令 | 覆盖 | 当前 |
+| --- | --- | --- | --- |
+| 引擎自检 | 打开 `test.html` | 87 项：文档/画笔/文字/段落/路径文字/调整/滤镜/选区/蒙版/历史/混合/浮点合成/PSD 合成与分层/调整层/动作与条件/AI/序列化/首选项往返 | **87 / 87** |
+| UI 冒烟 | 打开 `uismoke.html` | 10 项：启动、22 工具键、文档与图层、9 菜单 158 条目、首选项对话框、B/E/T 选项栏、历史面板、导出对话框 | **10 / 10** |
+| 静态审计 | `npm run audit` | 版本 7 处一致性、16 文件语法、`A.*`/`U.*` 导出对照、DOM id 去重、工具/调整数量、脚本顺序 | **OK** |
+| 代码规范 | `npm run lint` | U+FFFD、BOM、CRLF、行尾空白、`debugger`、多余 `console.log`、TODO、重复函数名、断言数对齐 | **OK（24 警告，均为长行）** |
+
+CI 在每次 push / PR 上跑 audit + lint + 断言标记校验 + 工具脚本语法（`.github/workflows/ci.yml`）；打 tag 触发 `.github/workflows/release.yml`：校验 tag 与 `package.json` 一致 → 跑门 → 打 `Aurora-src-<ver>.zip` → 从 CHANGELOG 抽本版说明 → 建 Release。
+
+> 自检页只加载引擎（到 `js/extras.js` 为止），不含 `js/ui.js`——UI 层由 `uismoke.html` 用 iframe 驱动真实页面覆盖。两者互补，缺一不算绿。
 
 ---
 
 ## 路线图
 
-- [x] PSD 导入（合成图 + 保留图层与分组）
-- [x] 图层样式（描边/投影/发光）
-- [x] 文字沿路径、段落文字
-- [x] 动作录制与回放（批处理自动化）
-- [x] 路径文字节点编辑
-- [x] 本地 AI 抠图（u2netp + onnxruntime-web，离线）
-- [ ] 色彩管理（sRGB/Display P3 标记）
-- [ ] 手绘板压感（Pointer Events pressure）
-- [ ] 插件 API（本地脚本扩展）
-- [x] 安装包（IExpress 自解压）与图标/版本信息
-- [x] 代码签名流水线（自签证书 + Authenticode）
-- [ ] 自动更新与商用证书签名
+已完成：
+
+- [x] PSD 导入（合成图 → 保留图层与分组 → 调整层 → 智能对象内容）
+- [x] 图层样式 8 种（含内阴影、斜面浮雕、图案/渐变叠加、顺序编排、预设文件）
+- [x] 文字三模式（点 / 段落 / 沿路径）+ 贝塞尔路径引擎与节点编辑
+- [x] 动作录制与批量处理（条件规则、嵌套、分卷 ZIP、CSV 预检、跳过留档、并发）
+- [x] 本地 AI 抠图（u2netp + ORT，WebGPU 优先、失败自动降级 WASM）
+- [x] 精度体系：16 位导入/导出、16 位精度模式（抖动回写）、32 位浮点合成与部分工具
+- [x] 安装包（IExpress）、图标、版本信息、代码签名、浏览器下载页
+- [x] 工程化：审计/规范/改号/同步脚本、UI 冒烟、Electron 日志、CI、Release 自动化
+
+下一步（按优先级）：
+
+- [ ] 浮点管线里程碑 3：把 `Layer.canvas` 真正换成 F32 缓冲（现在合成与部分工具是浮点，落盘画布仍是 8 位）
+- [ ] 手绘板压感（Pointer Events `pressure` / `tilt`），现在用的是速度模拟
+- [ ] 自动更新（`electron-updater` + Release 里的 `latest.yml`）
+- [ ] 商用代码签名证书（消除 SmartScreen）
+- [ ] Display P3 / 广色域标记与真 ICC 变换（现在只有 sRGB 配置与墨量近似软打样）
+- [ ] 导出回 PSD（只做「栅格分层」，不承诺可编辑文字/智能对象）
+- [ ] macOS / Linux 构建验证
 
 ---
 
-## 声明
+## 参与贡献
+
+欢迎 Issue、PR、翻译、文档纠错。开始前请读 [CONTRIBUTING.md](CONTRIBUTING.md)，重点三条：
+
+1. **不引入构建步骤**：没有打包器、没有 TypeScript、没有运行期框架依赖。
+2. **改引擎必须加断言**：新能力在 `test.html` 里至少一条断言；改 UI 在 `uismoke.html` 里至少一条。
+3. **提交前 `npm run verify` 必须绿**，并同步 `<!-- tests: N -->` 与 README 的数字。
+
+```
+git clone https://github.com/qiqidev1/aurora-image-studio.git
+cd aurora-image-studio
+npm install
+npm run web        # 改代码 → 刷新浏览器即见效
+npm run verify
+```
+
+## 安全
+
+漏洞请走 [私密报告](https://github.com/qiqidev1/aurora-image-studio/security/advisories/new)，不要开公开 Issue。支持范围、响应时间、以及**已知不算漏洞的边界**（自签证书、`sandbox:false`、本地文件读取、本地 AI 推理）都在 [SECURITY.md](SECURITY.md)。
+
+## 致谢
+
+- [onnxruntime-web](https://github.com/microsoft/onnxruntime) 提供跨平台推理运行时。
+- [U²-Net](https://github.com/xuebinqin/U-2-Net) 的 `u2netp` 轻量模型做抠图（4.4MB，MIT）。
+- [resedit](https://github.com/jet2jet/resedit-js) 用于纯 JS 写 exe 图标与版本信息。
+- [Electron](https://www.electronjs.org/) 提供桌面壳；[electron-packager](https://github.com/electron/packager) 做打包。
+- 所有快捷键与交互范式来自 Photoshop 的公开文档与使用经验；本项目与 Adobe 无任何隶属关系。
+
+## License 与声明
+
+[MIT](LICENSE) © 2026 ArcDream。可自由使用、修改、商用、再分发，保留版权声明即可。
 
 Aurora 是独立实现的图像编辑器，与 Adobe 无关联，不包含、不修改、不绕过 Adobe Photoshop 的任何代码或授权机制。Photoshop 是 Adobe 的商标。是否使用本软件、以及用它与何种素材工作，由使用者自行负责。

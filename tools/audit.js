@@ -159,9 +159,11 @@ for (const f of jsPaths) {
   if (bad) smells.push(f + ' 替换字符x' + bad);
   if (crlf) warns.push(f + ' CRLFx' + crlf);
   if (tabs) warns.push(f + ' 制表符x' + tabs);
-  if (todo) smells.push(f + ' TODO/FMEx' + todo);  if (dbg) smells.push(f + ' debuggerx' + dbg);
+  const isDoc = /\.(md|txt)$/.test(f);   /* 文档会正当地列举这些词，只对代码判残留 */
+  if (!isDoc && todo) smells.push(f + ' 未完成标记x' + todo);
+  if (!isDoc && dbg) smells.push(f + ' debuggerx' + dbg);
   const allowed = f === 'js/plugin.js'; /* 脚本面板允许一条调试输出 */
-  if (logs > (allowed ? 1 : 0)) smells.push(f + ' console.log x' + logs);
+  if (!isDoc && logs > (allowed ? 1 : 0)) smells.push(f + ' console.log x' + logs);
 }
 add('smells', smells.length ? smells.join(' | ') : 'none');
 add('style', warns.length ? warns.length + ' 项（换行符/缩进，交给 lint）' : 'none');

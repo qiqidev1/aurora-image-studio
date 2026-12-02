@@ -1,0 +1,128 @@
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "要发布的 tag（必须已存在且与 package.json 版本一致）"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Resolve tag and version
+        id: meta
+        shell: pwsh
+        run: |
+          $tag = if ('${{ github.event.inputs.tag }}' -ne '') { '${{ github.event.inputs.tag }}' } else { '${{ github.ref_name }}' }
+          if (-not $tag) { throw 'tag is empty' }
+          $ver = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $bare = $tag.TrimStart('v')
+          Write-Host "tag=$tag version=$ver"
+          if ($bare -ne $ver) { throw "tag ($bare) != package.json version ($ver)" }
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "version=$ver" >> $env:GITHUB_OUTPUT
+
+      - name: Install
+        run: npm ci --ignore-scripts
+
+      - name: Verify (audit + lint)
+        run: npm run verify
+
+      - name: Selftest marker sanity
+        shell: pwsh
+        run: |
+          $m = Select-String -Path test.html -Pattern '<!--\s*tests:\s*(\d+)\s*-->'
+          if (-not $m) { throw 'tests marker missing in test.html' }
+          $declared = [int]$m.Matches[0].Groups[1].Value
+          $readme = Select-String -Path README.md -Pattern "$declared\s*/\s*$declared"
+          Write-Host "declared=$declared readme_mentions=$($readme.Count)"
+          if ($declared -lt 1) { throw 'tests marker is zero' }
+
+      - name: Build source archive
+        shell: pwsh
+        run: |
+          $ver = '${{ steps.meta.outputs.version }}'
+          $out = "Aurora-src-$ver"
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          foreach ($f in (git ls-files)) {
+            $dest = Join-Path $out $f
+            $dir = Split-Path $dest -Parent
+            if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
+            Copy-Item -LiteralPath $f -Destination $dest -Force
+          }
+          Compress-Archive -Path $out -DestinationPath "$out.zip" -CompressionLevel Optimal
+          Get-Item "$out.zip" | Select-Object Name, Length | Format-List
+
+      - name: Extract changelog section
+        id: notes
+        shell: pwsh
+        run: |
+          $ver = '${{ steps.meta.outputs.version }}'
+          $lines = Get-Content CHANGELOG.md -Encoding utf8
+          $buf = New-Object System.Collections.Generic.List[string]
+          $hit = $false
+          $pattern = '^\#\#\s*\[?v?' + [regex]::Escape($ver) + '\]?'
+          foreach ($l in $lines) {
+            if (-not $hit -and $l -match $pattern) { $hit = $true; continue }
+            if ($hit -and $l -match '^\#\#\s') { break }
+            if ($hit) { $buf.Add($l) }
+          }
+          $body = ($buf -join "`n").Trim()
+          if ($body.Length -lt 20) { $body = "详细变更见 CHANGELOG.md 的 $ver 段。" }
+          $head = @(
+            "Aurora 极光图像 $ver —— 完全免费、离线可用的图像编辑器（Windows 10/11 x64）。",
+            "",
+            "## 安装",
+            "",
+            "1. 到 [Releases](https://github.com/${{ github.repository }}/releases) 下载 ``Aurora-Setup-$ver.exe``（约 139 MB）",
+            "2. 双击运行；首弹 SmartScreen 点「更多信息 → 仍要运行」（自签证书，预期行为）",
+            "3. 安装到 ``%LOCALAPPDATA%\Programs\Aurora``，无需管理员权限",
+            "4. 卸载：设置 → 应用 → Aurora 极光图像，或运行安装目录里的 ``uninstall.cmd``",
+            "",
+            "不想装就用 Web 版：``npm install`` 后 ``npm run web`` → http://127.0.0.1:8765",
+            "",
+            "## 这一版有什么",
+            ""
+          ) -join "`n"
+          ($head + "`n" + $body) | Out-File -FilePath notes.md -Encoding utf8NoBOM
+          Write-Host "notes=$((Get-Item notes.md).Length) bytes"
+
+      - name: Create or update release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: Aurora ${{ steps.meta.outputs.version }}
+          body_path: notes.md
+          draft: false
+          prerelease: false
+          files: Aurora-src-${{ steps.meta.outputs.version }}.zip
+          fail_on_unmatched_files: false
+
+      - name: Where the installer asset goes
+        shell: pwsh
+        run: |
+          Write-Host "安装包约 139MB，本工作流不上传它（避免 Actions 资产超限与超时）。"
+          Write-Host "本地按 docs/build.md 构建并签名后，用下面的命令挂到本次 Release："
+          Write-Host ""
+          Write-Host ('  $rel = Invoke-RestMethod -Headers @{Authorization="token $env:GH_TOKEN"} -Uri https://api.github.com/repos/${{ github.repository }}/releases/tags/${{ steps.meta.outputs.tag }}')
+          Write-Host ('  curl.exe -X POST -H "Authorization: token $env:GH_TOKEN" -H "Content-Type: application/octet-stream" --data-binary "@installer/Aurora-Setup-${{ steps.meta.outputs.version }}.exe" "https://uploads.github.com/repos/${{ github.repository }}/releases/$($rel.id)/assets?name=Aurora-Setup-${{ steps.meta.outputs.version }}.exe"')
