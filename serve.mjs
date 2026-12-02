@@ -135,6 +135,11 @@ async function downloadPage(req, res) {
     <p>同一台机器打开 <a href="/">http://127.0.0.1:${port}/</a> 就是完整编辑器（PSD 分层、AI 抠图需要桌面版或 Chrome/Edge 新版）。</p>
   </div>
 
+  <div class="card">
+    <b>从 GitHub 下载</b>
+    <p>已发布到开源仓库：<a href="https://github.com/qiqidev1/aurora-image-studio/releases/latest" target="_blank" rel="noreferrer">github.com/qiqidev1/aurora-image-studio/releases</a>（同一份安装包，附带 SHA-256 与版本说明；源码 MIT）。</p>
+  </div>
+
   <div class="card warn">
     <b>关于安全提示</b>
     <p>安装包用自签证书（<code>CN=ArcDream Aurora</code>）签名，因此 SmartScreen 仍会提示"未知发布者"。核对上表 SHA-256 与下载文件一致即可确认未被篡改。</p>

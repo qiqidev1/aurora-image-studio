@@ -1,9 +1,10 @@
 # Aurora 极光图像
 
-![version](https://img.shields.io/badge/version-2.37.0-6b7cff)
+[![release](https://img.shields.io/github/v/release/qiqidev1/aurora-image-studio?label=release&color=6b7cff)](https://github.com/qiqidev1/aurora-image-studio/releases/latest)
 ![license](https://img.shields.io/badge/license-MIT-2ee6c5)
 ![platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-8a5cff)
 ![selftest](https://img.shields.io/badge/selftest-87%20%2F%2087-3ddc84)
+[![ci](https://github.com/qiqidev1/aurora-image-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/qiqidev1/aurora-image-studio/actions/workflows/ci.yml)
 
 一个**完全免费、无需登录、离线可用**的图像编辑器，交互与 Photoshop 同构：工具栏在左、选项栏在上、图层/颜色/历史在右、画布居中，快捷键沿用 PS。
 

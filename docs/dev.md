@@ -122,6 +122,35 @@ $exe = "$env:LOCALAPPDATA\Programs\Aurora\Aurora.exe"
 
 签名证书：`tools/sign.ps1` 首次运行生成自签证书 `CN=ArcDream Aurora`（PFX 在 `tools/certs/`，密码 `aurora-dev`，仅本机开发用）。自签证书**不会**消除 SmartScreen 警告，要消除需要商用代码签名证书（EV/OV），把 PFX 换掉、脚本不用改。
 
+### 发布到 GitHub
+
+仓库：<https://github.com/qiqidev1/aurora-image-studio>（MIT，公开）。
+
+```powershell
+git add -A; git commit -m "feat: …"
+git push            # 网络能直连 github.com:443 时用这个
+```
+
+若 `git push` 报 `Recv failure: Connection was reset`（国内网络常见，只有 `api.github.com` 可达），用 Git Data API 推送，凭据从 GCM 读、不落盘：
+
+```powershell
+node tools/gh-push.mjs qiqidev1/aurora-image-studio main --message "feat: …"
+```
+
+发包（Release）：
+
+```powershell
+# 1) 建 release（body 用文件传，避免 PowerShell 把中文编坏）
+#    POST https://api.github.com/repos/qiqidev1/aurora-image-studio/releases
+#    { "tag_name": "v2.38.0", "target_commitish": "main", "name": "Aurora 2.38.0", "body": "…" }
+# 2) 上传资产（145MB 约 50 秒；uploads.github.com 与 api 不同域，需单独确认可达）
+curl.exe -X POST -H "Authorization: token <token>" -H "Content-Type: application/octet-stream" `
+  --data-binary "@installer/Aurora-Setup-2.38.0.exe" `
+  "https://uploads.github.com/repos/qiqidev1/aurora-image-studio/releases/<id>/assets?name=Aurora-Setup-2.38.0.exe"
+```
+
+仓库里**不放**大文件：`vendor/ort/*.wasm`（70MB）由 `npm install` 的 `postinstall` 跑 `tools/fetch-ort.mjs` 复制；`dist/`、`installer/*.exe`、`tools/certs/` 都在 `.gitignore` 里。
+
 ## 6. 常见坑（都是踩过的）
 
 1. **改文件不要用 PowerShell 的 `Get-Content | Set-Content`**：UTF-8 无 BOM 会被当 GBK 读，中文变乱码、正则被写坏、报 `SyntaxError`。用编辑器或 `write` 工具。
