@@ -9,9 +9,6 @@ on:
 jobs:
   verify:
     runs-on: windows-latest
-    defaults:
-      run:
-        working-directory: aurora
     steps:
       - uses: actions/checkout@v4
 
@@ -19,7 +16,6 @@ jobs:
         with:
           node-version: 20
           cache: npm
-          cache-dependency-path: aurora/package-lock.json
 
       - name: Install
         run: npm ci --ignore-scripts
@@ -37,3 +33,12 @@ jobs:
           $asserts  = (Select-String -Path test.html -Pattern '\blog\(' -AllMatches).Matches.Count
           Write-Host "declared=$declared log-calls=$asserts"
           if ($declared -lt 1) { throw 'tests marker missing' }
+          if ($asserts -lt $declared) { throw "assertions ($asserts) < declared ($declared)" }
+
+      - name: Tools syntax
+        shell: pwsh
+        run: |
+          foreach ($f in @('tools/audit.js','tools/lint.js','tools/bump.mjs','tools/patch-exe.mjs','tools/gh-push.mjs','tools/fetch-ort.mjs','serve.mjs')) {
+            node --check $f
+            if ($LASTEXITCODE -ne 0) { throw "syntax error: $f" }
+          }
