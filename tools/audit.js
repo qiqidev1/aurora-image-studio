@@ -144,7 +144,8 @@ add('scripts.testExtra', testOrder.replace(idxOrder.replace(/,js\/ui\.js$/, ''),
 add('scripts.uiInTest', /js\/ui\.js/.test(test) ? 'yes' : 'no');
 
 /* ---------- 代码异味 ---------- */
-const smells = [];
+const smells = [];   // 硬失败：会真的出问题
+const warns = [];    // 只提示：换行符、缩进这类风格问题（由 lint 单独管）
 for (const f of jsPaths) {
   const s = read(f);
   const bad = (s.match(/[\uFFFD]/g) || []).length;
@@ -156,13 +157,14 @@ for (const f of jsPaths) {
   const dbg = (s.match(/\bdebugger\b/g) || []).length;
   const logs = (s.match(/\bconsole\.(log|debug)\(/g) || []).length;
   if (bad) smells.push(f + ' 替换字符x' + bad);
-  if (crlf) smells.push(f + ' CRLFx' + crlf);
-  if (tabs) smells.push(f + ' 制表符x' + tabs);
+  if (crlf) warns.push(f + ' CRLFx' + crlf);
+  if (tabs) warns.push(f + ' 制表符x' + tabs);
   if (todo) smells.push(f + ' TODO/FMEx' + todo);  if (dbg) smells.push(f + ' debuggerx' + dbg);
   const allowed = f === 'js/plugin.js'; /* 脚本面板允许一条调试输出 */
   if (logs > (allowed ? 1 : 0)) smells.push(f + ' console.log x' + logs);
 }
 add('smells', smells.length ? smells.join(' | ') : 'none');
+add('style', warns.length ? warns.length + ' 项（换行符/缩进，交给 lint）' : 'none');
 
 /* ---------- 输出 ---------- */
 const pad = Math.max(...rows.map(([k]) => k.length));

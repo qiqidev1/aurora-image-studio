@@ -1,0 +1,15 @@
+* text=auto eol=lf
+
+# cmd.exe 需要 CRLF，脚本别被转成 LF
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# 二进制
+*.png binary
+*.jpg binary
+*.ico binary
+*.onnx binary
+*.wasm binary
+*.exe binary
+*.zip binary
