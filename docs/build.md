@@ -196,8 +196,9 @@ Release 说明模板由 `tools/release-notes.mjs` 生成（`RELEASE_NOTES.md`，
 ## 8. 发布前检查清单
 
 - [ ] `npm run verify` 全绿
+- [ ] `npm run scan`（改过 DOM 结构就顺手跑，防「挂载前取节点」这类静默 bug）
 - [ ] `test.html` 88/88（改动过引擎则必须亲眼看一遍）
-- [ ] `uicheck.html` 141/141（改动过菜单/面板/对话框则必须跑）
+- [ ] `uicheck.html` 148/148（改动过菜单/面板/对话框则必须跑，含 4 条端到端链路）
 - [ ] `uismoke.html` 10/10（改动过 UI 则必须）
 - [ ] `package.json` / 关于页 / 安装脚本 / README 版本一致（audit 已核对）
 - [ ] `CHANGELOG.md` 写了这一版

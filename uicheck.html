@@ -68,9 +68,10 @@
     });
   }
 
-  /* 拦掉会弹系统对话框 / 真下载 / 开新窗口的动作，只记录命中次数 */
+  /* 拦掉会弹系统对话框 / 真下载 / 开新窗口的动作，只记录命中次数；
+     同时记下 createObjectURL 产出的 blob 体积，用来确认「导出的文件真有内容」 */
   function instrument(w) {
-    const hits = { filePick: 0, download: 0, open: 0 };
+    const hits = { filePick: 0, download: 0, open: 0, blobs: [] };
     try {
       const IC = w.HTMLInputElement.prototype, oc = IC.click;
       IC.click = function () {
@@ -83,6 +84,13 @@
       AC.click = function () {
         if (this.download || /^blob:/i.test(String(this.href || ''))) { hits.download++; return; }
         return oac.call(this);
+      };
+    } catch (e) { /* 忽略 */ }
+    try {
+      const UO = w.URL.createObjectURL;
+      w.URL.createObjectURL = function (b) {
+        try { if (b && typeof b.size === 'number') hits.blobs.push({ size: b.size, type: b.type || '' }); } catch (e) { /* 忽略 */ }
+        return UO.call(w.URL, b);
       };
     } catch (e) { /* 忽略 */ }
     try { w.open = function () { hits.open++; return null; }; } catch (e) { /* 忽略 */ }
@@ -486,6 +494,193 @@
       closeAll(w);
       row('快捷键', 'F1 / Ctrl+K / B E T V / Ctrl+Z / Ctrl+0', false, e.message);
     }
+
+    /* ---------- 4.9 功能链路：真跑一遍「做图到出图」的四条主路径 ---------- */
+    progress('功能链路：导出真实字节…');
+    const flow = [];
+    const addFlow = (name, ok, note) => flow.push({ name, ok, note });
+
+    /* A. 导出：示例作品 → file.export，必须产出一个像样的 PNG blob。
+       注意：后台标签页里 canvas 编码会被 Chromium 降速（实测 1440×900 可能 >1 秒），
+       所以这里最多等 12 秒，把「慢」和「坏」分开。 */
+    try {
+      w.Aurora.UI.run('file.sample');
+      await sleep(700);
+      closeAll(w);
+      const b0 = hits.blobs.length, d0 = hits.download;
+      const t0 = performance.now();
+      w.Aurora.UI.run('file.export');
+      for (let i = 0; i < 60 && hits.blobs.length === b0; i++) await sleep(200);
+      const elapsed = Math.round(performance.now() - t0);
+      const made = hits.blobs.slice(b0);
+      const png = made.find((b) => b.type === 'image/png' && b.size > 2000);
+      let diag = '';
+      try {
+        const A = w.Aurora, st = A.State, dd = st.docs[st.docs.length - 1];
+        diag = ' · 文档 ' + st.docs.length + ' 个 / 活动 ' + (dd ? dd.width + '×' + dd.height + ' ' + dd.layers.length + ' 层' : '无');
+      } catch (e) { /* 忽略 */ }
+      addFlow('导出 PNG（真实字节）', !!png,
+        (png ? 'blob=' + png.size + ' B · 下载计数 +' + (hits.download - d0) + ' · 编码 ' + elapsed + 'ms'
+          : 'blob=' + (made.map((b) => b.type + ':' + b.size).join(',') || '无') + ' 下载+' + (hits.download - d0) + ' · 等 ' + elapsed + 'ms') + diag);
+    } catch (e) { addFlow('导出 PNG（真实字节）', false, e.message); }
+
+    /* B. 批量：把两张本地 PNG 包成 File，走 Actions.batch，必须出 2 张、体积正常 */
+    try {
+      const A = w.Aurora;
+      const files = [];
+      for (const name of ['layers-composite.png', 'layers-composite.png']) {
+        const buf = await (await w.fetch('test-assets/' + name)).arrayBuffer();
+        files.push(new w.File([buf], name, { type: 'image/png' }));
+      }
+      const out = await A.Actions.batch(files, [{ t: 'brightness', v: 15 }], { maxVolumeBytes: 50 * 1024 * 1024 });
+      const okCount = out && typeof out.count === 'number' ? out.count : 0;
+      const big = out && out.blob ? out.blob.size : 0;
+      addFlow('批量处理 2 张（真实解码+编码）', okCount === 2 && big > 400,
+        'count=' + okCount + ' · 分卷 ' + ((out && out.parts) || 1) + ' · zip=' + big + ' B');
+    } catch (e) { addFlow('批量处理 2 张（真实解码+编码）', false, e.message); }
+
+    /* C. 工程往返：保存 → 读出，尺寸与图层数必须一致 */
+    try {
+      const A = w.Aurora;
+      const d = new A.Doc(180, 120, 'flow-proj');
+      /* 加一层再存：只存空文档测不出图层序列化有没有坏 */
+      const extra = new A.Layer({ name: 'flow-layer', width: 180, height: 120 });
+      extra.canvas.getContext('2d').fillStyle = '#3366ff';
+      extra.canvas.getContext('2d').fillRect(10, 10, 60, 40);
+      d.layers.push(extra);
+      d.active = extra;
+      const saved = await A.Session.save(d);
+      const back = await A.Session.load();
+      const same = !!back && back.width === 180 && back.height === 120
+        && back.layers.length === d.layers.length && back.layers.length >= 1
+        && back.layers.some((l) => l.name === 'flow-layer');
+      addFlow('工程保存/恢复（IndexedDB）', !!(saved && saved.ok && same),
+        '后端=' + (saved && saved.backend) + ' · ' + (back ? back.width + '×' + back.height + ' · ' + back.layers.length + ' 层 · ' + (back.layers.map((l) => l.name).join('/') || '无') : '读不出')
+        + ' · ' + (saved && saved.bytes ? saved.bytes + 'B' : ''));
+    } catch (e) { addFlow('工程保存/恢复（IndexedDB）', false, e.message); }
+
+    /* D. 撤销链：连转 4 次再全撤，文档尺寸必须回到原点 */
+    try {
+      const A = w.Aurora;
+      w.Aurora.UI.run('file.sample');
+      await sleep(600);
+      closeAll(w);
+      const d = A.State.docs[A.State.docs.length - 1];
+      const w0 = d.width, h0 = d.height;
+      for (let i = 0; i < 4; i++) { w.Aurora.UI.run('image.rotate90'); await sleep(60); }
+      const turned = d.width + 'x' + d.height;
+      for (let i = 0; i < 4; i++) { w.Aurora.UI.run('edit.undo'); await sleep(60); }
+      addFlow('旋转 4 次 + 撤销 4 次', d.width === w0 && d.height === h0,
+        turned + ' → ' + d.width + '×' + d.height + '（原 ' + w0 + '×' + h0 + '）');
+    } catch (e) { addFlow('旋转 4 次 + 撤销 4 次', false, e.message); }
+
+    /* E. 真实指针描边：在画布上拖一笔，活动图层的像素必须真的变 */
+    try {
+      const A = w.Aurora;
+      w.Aurora.UI.run('file.sample');
+      await sleep(500);
+      closeAll(w);
+      /* 合成指针事件的 pointerId 不在真实捕获表里，setPointerCapture 会抛 —— 测试期内先让它变成空操作 */
+      const EP = w.Element.prototype;
+      const capBackup = { set: EP.setPointerCapture, rel: EP.releasePointerCapture };
+      EP.setPointerCapture = function () {};
+      EP.releasePointerCapture = function () {};
+
+      const d = A.State.docs[A.State.docs.length - 1];
+      const activeOf = () => (typeof d.active === 'function' ? d.active() : (d.layers[d.active] || d.layers[0]));
+      /* 新建空白图层再画 —— 空白层上出现像素才真正证明「笔画写进去了」 */
+      w.Aurora.UI.run('layer.new');
+      await sleep(150);
+      w.Aurora.UI.run('tool.brush');
+      await sleep(60);
+      const layer = activeOf();
+      const before = (() => {
+        const g2 = layer.canvas.getContext('2d');
+        const px = g2.getImageData(Math.round(d.width / 2), Math.round(d.height / 2), 1, 1).data;
+        return px[3];
+      })();
+      const stage = w.document.getElementById('stage');
+      const view = w.document.getElementById('view') || w.document.getElementById('canvas');
+      const r = view.getBoundingClientRect();
+      const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      const ev = (type, el, x, y) => el.dispatchEvent(new w.PointerEvent(type, {
+        bubbles: true, cancelable: true, clientX: x, clientY: y,
+        pointerId: 1, pointerType: 'mouse', isPrimary: true, buttons: type === 'pointerup' ? 0 : 1, button: 0
+      }));
+      ev('pointerdown', stage, cx - 60, cy - 20);
+      for (let i = 1; i <= 6; i++) ev('pointermove', view, cx - 60 + i * 20, cy - 20 + i * 3);
+      ev('pointerup', view, cx + 60, cy - 2);
+      await sleep(220);
+      const after = (() => {
+        const g2 = layer.canvas.getContext('2d');
+        let hit = 0;
+        const box = g2.getImageData(Math.round(d.width / 2) - 80, Math.round(d.height / 2) - 40, 160, 80).data;
+        for (let i = 3; i < box.length; i += 4) if (box[i] > 0) hit++;
+        return hit;
+      })();
+      addFlow('画笔真实描边（指针事件）', after > 40,
+        '落笔像素=' + after + '（描边前同点 alpha=' + before + '）· 工具=' + A.State.tool);
+
+      EP.setPointerCapture = capBackup.set;
+      EP.releasePointerCapture = capBackup.rel;
+    } catch (e) { addFlow('画笔真实描边（指针事件）', false, e.message); }
+
+    /* F. 矩形选框 + 删除选区内容：选区要真出现，删完像素要真变空 */
+    try {
+      const A = w.Aurora;
+      const d = A.State.docs[A.State.docs.length - 1];
+      const EP2 = w.Element.prototype;
+      const cap2 = { set: EP2.setPointerCapture, rel: EP2.releasePointerCapture };
+      EP2.setPointerCapture = function () {};
+      EP2.releasePointerCapture = function () {};
+      w.Aurora.UI.run('tool.marquee');
+      await sleep(120);
+      /* 先在活动图层铺满前景色，删完才能验证「选区里空了、选区外还在」 */
+      w.Aurora.UI.run('select.none');
+      await sleep(80);
+      w.Aurora.UI.run('edit.fillFg');
+      await sleep(160);
+      const activeOf = () => (typeof d.active === 'function' ? d.active() : (d.layers[d.active] || d.layers[0]));
+      const layer = activeOf();
+      const stage = w.document.getElementById('stage');
+      const view = w.document.getElementById('view') || w.document.getElementById('canvas');
+      const r = view.getBoundingClientRect();
+      const x0 = r.left + r.width * 0.3, y0 = r.top + r.height * 0.3;
+      const ev = (type, el, x, y) => el.dispatchEvent(new w.PointerEvent(type, {
+        bubbles: true, cancelable: true, clientX: x, clientY: y,
+        pointerId: 2, pointerType: 'mouse', isPrimary: true, buttons: type === 'pointerup' ? 0 : 1, button: 0
+      }));
+      ev('pointerdown', stage, x0, y0);
+      ev('pointermove', view, x0 + 120, y0 + 90);
+      ev('pointerup', view, x0 + 120, y0 + 90);
+      await sleep(150);
+      const sel = (d.sel && d.sel.bounds) || null;
+      const selOk = !!sel && sel.w > 20 && sel.h > 20;
+      let cleared = -1, outside = -1;
+      if (selOk) {
+        w.Aurora.UI.run('edit.clear');
+        await sleep(220);
+        const g2 = layer.canvas.getContext('2d');
+        const bw = Math.min(sel.w, 40), bh = Math.min(sel.h, 40);
+        const box = g2.getImageData(sel.x, sel.y, bw, bh).data;
+        let opaque = 0;
+        for (let i = 3; i < box.length; i += 4) if (box[i] > 8) opaque++;
+        cleared = opaque;
+        /* 选区外一点（往右让开 60px）应当仍然是不透明的 */
+        const ox = Math.min(d.width - 2, sel.x + sel.w + 60);
+        const px = g2.getImageData(ox, sel.y + Math.min(bh, sel.h) / 2, 1, 1).data;
+        outside = px[3];
+      }
+      addFlow('矩形选框 + 删除选区内容', selOk && cleared === 0 && outside > 8,
+        selOk ? ('选区 ' + sel.w + '×' + sel.h + ' · 删后选区内不透明=' + cleared + ' · 选区外 alpha=' + outside)
+          : ('没有选区（' + JSON.stringify(sel || null) + '）'));
+      EP2.setPointerCapture = cap2.set;
+      EP2.releasePointerCapture = cap2.rel;
+    } catch (e) { addFlow('矩形选框 + 删除选区内容', false, e.message); }
+
+    for (const f of flow) row('链路', f.name, f.ok, f.note);
+    row('链路', '端到端功能链路（导出 / 批量 / 工程 / 撤销 / 描边 / 选区）',
+      flow.every((f) => f.ok), flow.every((f) => f.ok) ? '六条主路径全部通过' : '见上面失败项');
 
     /* ---------- 5 没有真实文件对话框 / 下载的情况下，记下触发次数 ---------- */
     row('副作用', '文件选择 / 下载 / 外链触发', 'warn',

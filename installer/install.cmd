@@ -5,7 +5,7 @@ set "ROOT=%~dp0"
 set "DEST=%LOCALAPPDATA%\Programs\Aurora"
 
 echo.
-echo   Aurora Image Studio 2.39  -  Free offline photo editor
+echo   Aurora Image Studio 2.40  -  Free offline photo editor
 echo   ------------------------------------------------
 echo   Installing to: %DEST%
 echo.
@@ -27,7 +27,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$lnk2=$s.CreateShortcut((Join-Path $menu 'Aurora.lnk')); $lnk2.TargetPath=$exe; $lnk2.WorkingDirectory=(Split-Path $exe); $lnk2.IconLocation=$exe+',0'; $lnk2.Save();" ^
   "$k='HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Aurora'; New-Item -Path $k -Force | Out-Null;" ^
   "Set-ItemProperty $k DisplayName 'Aurora Image Studio';" ^
-  "Set-ItemProperty $k DisplayVersion '2.39.0';" ^
+  "Set-ItemProperty $k DisplayVersion '2.40.0';" ^
   "Set-ItemProperty $k Publisher 'ArcDream';" ^
   "Set-ItemProperty $k DisplayIcon $exe;" ^
   "Set-ItemProperty $k InstallLocation (Split-Path $exe);" ^

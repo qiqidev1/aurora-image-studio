@@ -7,7 +7,7 @@
    ============================================================ */
 (function (g) {
   const A = g.Aurora = g.Aurora || {};
-  A.VERSION = '2.39.0';
+  A.VERSION = '2.40.0';
   A.version = function () {
     const d = g.auroraDesktop;
     return (d && d.version) ? String(d.version) : A.VERSION;

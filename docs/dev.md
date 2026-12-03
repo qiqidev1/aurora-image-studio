@@ -28,7 +28,7 @@ aurora/
   index.html          主界面（严格按顺序加载 js/*）
   test.html           引擎自检（88 项，纯浏览器跑）
   uismoke.html        UI 冒烟（同源 iframe 驱动 index.html）
-  uicheck.html        全量点击检查（113 条菜单命令 + 22 工具 + 16 面板 + 4 组对话框 + 引导/调整/压力/快捷键，共 141 项）
+  uicheck.html        全量点击检查（113 条菜单命令 + 22 工具 + 16 面板 + 4 组对话框 + 引导/调整/压力/快捷键，共 148 项）
   gpu-probe.html      WebGPU/WASM 推理探针
   js/core.js          Doc / Layer / 画布工具 / PNG16 / TIFF / ICC 等底层
   js/adjust.js        15 类调整（含 Camera Raw、曲线、色阶）
@@ -56,6 +56,7 @@ aurora/
 npm run web        # http://127.0.0.1:8765 （静态服务器，改完按 F5）
 npm start          # Electron 桌面版（app:// 协议，PSD/AI 全功能）
 npm run verify     # audit + lint，提交前跑
+npm run scan       # 静态扫描：重复 id / 未知 id / 挂载前取节点 / 代码气味
 ```
 
 - 改 JS 后刷新页面即可，没有构建步骤（纯 script 标签 + 全局 `A` 命名空间）。
@@ -89,11 +90,11 @@ npm run verify     # audit + lint，提交前跑
 版本号只有一处可写：`package.json.version`，其余全部由脚本同步。
 
 ```powershell
-node tools/bump.mjs 2.38.0 --tests 88/88   # 改 6 处：package.json / patch-exe / extras / install.cmd / aurora.sed / README
+node tools/bump.mjs 2.40.0 --tests 88/88   # 改 6 处：package.json / patch-exe / extras / install.cmd / aurora.sed / README
 npm run verify                              # 必须 OK
 npm run sync                                # 源码 → dist/Aurora-win32-x64/resources/app
 npm run dist                                # electron-packager 出绿色版
-npm run patch                               # 写入图标与 2.38.0.0 版本资源
+npm run patch                               # 写入图标与 2.40.0.0 版本资源
 npm run sign -- -Exe "dist\Aurora-win32-x64\Aurora.exe"
 ```
 
@@ -108,14 +109,14 @@ Compress-Archive -Path dist\Aurora-win32-x64\* -DestinationPath installer\payloa
 & "$env:WINDIR\System32\iexpress.exe" /N /Q "installer\aurora.sed"
 while (Get-Process makecab -ErrorAction SilentlyContinue) { Start-Sleep -Seconds 10 }
 # 3) 给安装包写图标与版本信息（否则下载页里显示的是「Win32 Cabinet Self-Extractor」）
-node tools\patch-exe.mjs "installer\Aurora-Setup-2.38.0.exe" assets/icon.ico installer
+node tools\patch-exe.mjs "installer\Aurora-Setup-2.40.0.exe" assets/icon.ico installer
 # 4) 签安装包
-npm run sign -- -Exe "installer\Aurora-Setup-2.38.0.exe"
+npm run sign -- -Exe "installer\Aurora-Setup-2.40.0.exe"
 # 5) 打开下载页确认（体积 / SHA-256 / 下载按钮）
 npm run web
 #    → http://127.0.0.1:8765/download
 # 4) 装机验收：版本 / 签名 / 注册表
-Start-Process "installer\Aurora-Setup-2.38.0.exe" -Wait
+Start-Process "installer\Aurora-Setup-2.40.0.exe" -Wait
 $exe = "$env:LOCALAPPDATA\Programs\Aurora\Aurora.exe"
 (Get-Item $exe).VersionInfo.FileVersion
 (Get-AuthenticodeSignature $exe).Status
@@ -144,11 +145,11 @@ node tools/gh-push.mjs qiqidev1/aurora-image-studio main --message "feat: …"
 ```powershell
 # 1) 建 release（body 用文件传，避免 PowerShell 把中文编坏）
 #    POST https://api.github.com/repos/qiqidev1/aurora-image-studio/releases
-#    { "tag_name": "v2.38.0", "target_commitish": "main", "name": "Aurora 2.38.0", "body": "…" }
+#    { "tag_name": "v2.40.0", "target_commitish": "main", "name": "Aurora 2.40.0", "body": "…" }
 # 2) 上传资产（145MB 约 50 秒；uploads.github.com 与 api 不同域，需单独确认可达）
 curl.exe -X POST -H "Authorization: token <token>" -H "Content-Type: application/octet-stream" `
-  --data-binary "@installer/Aurora-Setup-2.38.0.exe" `
-  "https://uploads.github.com/repos/qiqidev1/aurora-image-studio/releases/<id>/assets?name=Aurora-Setup-2.38.0.exe"
+  --data-binary "@installer/Aurora-Setup-2.40.0.exe" `
+  "https://uploads.github.com/repos/qiqidev1/aurora-image-studio/releases/<id>/assets?name=Aurora-Setup-2.40.0.exe"
 ```
 
 仓库里**不放**大文件：`vendor/ort/*.wasm`（70MB）由 `npm install` 的 `postinstall` 跑 `tools/fetch-ort.mjs` 复制；`dist/`、`installer/*.exe`、`tools/certs/` 都在 `.gitignore` 里。

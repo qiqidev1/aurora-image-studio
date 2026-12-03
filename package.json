@@ -1,7 +1,7 @@
 {
   "name": "aurora-image-studio",
   "productName": "Aurora 极光图像",
-  "version": "2.39.0",
+  "version": "2.40.0",
   "description": "免费、离线、无需登录的图像编辑器",
   "author": "ArcDream",
   "license": "MIT",
@@ -10,7 +10,7 @@
   "scripts": {
     "start": "electron .",
     "web": "node serve.mjs",
-    "dist": "electron-packager . Aurora --platform=win32 --arch=x64 --out=dist --overwrite --icon=assets/icon.ico --app-version=2.39.0 --win32metadata.CompanyName=ArcDream --win32metadata.FileDescription=Aurora Image Studio",
+    "dist": "electron-packager . Aurora --platform=win32 --arch=x64 --out=dist --overwrite --icon=assets/icon.ico --app-version=2.40.0 --win32metadata.CompanyName=ArcDream --win32metadata.FileDescription=Aurora Image Studio",
     "patch": "node tools/patch-exe.mjs dist/Aurora-win32-x64/Aurora.exe assets/icon.ico",
     "sync": "node tools/sync-dist.mjs",
     "sign": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/sign.ps1",
@@ -20,7 +20,8 @@
     "notes": "node tools/release-notes.mjs --write",
     "verify": "node tools/audit.js && node tools/lint.js",
     "deps": "node tools/fetch-ort.mjs",
-    "postinstall": "node tools/fetch-ort.mjs"
+    "postinstall": "node tools/fetch-ort.mjs",
+    "scan": "node tools/scan.mjs"
   },
   "devDependencies": {
     "@electron/packager": "^18.4.0",

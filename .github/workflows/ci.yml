@@ -26,6 +26,9 @@ jobs:
       - name: Lint (encoding, line endings, debug leftovers, test count)
         run: node tools/lint.js
 
+      - name: Scan (duplicate ids, unknown ids, premount queries, smells)
+        run: node tools/scan.mjs
+
       - name: Test count marker matches assertions
         shell: pwsh
         run: |
@@ -38,7 +41,7 @@ jobs:
       - name: Tools syntax
         shell: pwsh
         run: |
-          foreach ($f in @('tools/audit.js','tools/lint.js','tools/bump.mjs','tools/patch-exe.mjs','tools/gh-push.mjs','tools/fetch-ort.mjs','serve.mjs')) {
+          foreach ($f in @('tools/audit.js','tools/lint.js','tools/scan.mjs','tools/bump.mjs','tools/patch-exe.mjs','tools/gh-push.mjs','tools/fetch-ort.mjs','tools/release-notes.mjs','tools/publish-release.mjs','serve.mjs')) {
             node --check $f
             if ($LASTEXITCODE -ne 0) { throw "syntax error: $f" }
           }
