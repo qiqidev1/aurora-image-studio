@@ -24,7 +24,7 @@
     "scan": "node tools/scan.mjs"
   },
   "devDependencies": {
-    "@electron/packager": "^18.4.0",
+    "@electron/packager": "^20.3.1",
     "electron": "^45.5.0",
     "resedit": "^3.1.1"
   },
