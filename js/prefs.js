@@ -19,7 +19,8 @@
     brushSmooth: 0.35,
     previewMaxMP: 40,
     batchMaxMP: 80,
-    checkUpdateOnStart: true
+    checkUpdateOnStart: true,
+    onboarded: false
   };
   let cache = null;
 

@@ -212,6 +212,19 @@ label.inline{display:inline-flex;align-items:center;gap:5px}
 .form .full{grid-column:1/-1}
 .form label{justify-self:end}
 .hint{color:var(--dimmer);font-size:10px;line-height:1.5}
+
+/* 新手引导 */
+.welcome{display:flex;flex-direction:column;gap:8px;width:min(560px,84vw)}
+.welcome .wc-lead{margin:0 0 2px;color:var(--dim);font-size:11px;line-height:1.6}
+.welcome .wc{display:grid;grid-template-columns:24px 1fr;gap:2px 9px;background:#242424;border:1px solid #383838;border-radius:6px;padding:8px 10px}
+.welcome .wc-n{grid-row:span 3;width:20px;height:20px;border-radius:50%;background:var(--accent);color:#fff;font-size:11px;font-weight:600;display:flex;align-items:center;justify-content:center}
+.welcome .wc-t{font-size:12px;font-weight:600}
+.welcome .wc-d{font-size:11px;line-height:1.65;color:var(--dim)}
+.welcome .wc-k{margin-top:3px;display:flex;gap:5px;flex-wrap:wrap}
+.welcome .wc-foot{margin:2px 0 0;color:var(--dimmer);font-size:10px}
+.welcome kbd{background:#1b1b1b;border:1px solid #444;border-bottom-width:2px;border-radius:4px;padding:1px 5px;font-size:10px;font-family:inherit;color:var(--dim)}
+html[data-theme=light] .welcome .wc{background:#fff;border-color:#d7deea}
+html[data-theme=light] .welcome kbd{background:#f1f4f9;border-color:#c8d2e0;color:#33405a}
 .preset-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;max-height:300px;overflow:auto}
 .preset{border:1px solid #3d3d3d;border-radius:5px;padding:5px 6px;cursor:pointer;background:#262626}
 .preset:hover{border-color:var(--accent)}

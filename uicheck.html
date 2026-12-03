@@ -352,6 +352,141 @@
       row('对话框', '命令面板：输入关键字有结果', false, e.message);
     }
 
+    /* 4.5 新手引导：首次能弹出、四个板块齐全、关掉后记住已读 */
+    try {
+      const oldOnb = w.Aurora.Prefs.get('onboarded');
+      w.Aurora.Prefs.set('onboarded', false);
+      const before = w.__errs.length;
+      w.Aurora.UI.run('help.welcome');
+      await sleep(120);
+      const dlg = w.document.querySelector('#modals .dialog');
+      const cards = w.document.querySelectorAll('#modals .welcome .wc');
+      const btns = [...w.document.querySelectorAll('#modals .dlg-foot button')].map((b) => b.textContent.trim());
+      const errs = w.__errs.slice(before);
+      const hasStart = btns.some((t) => /开始使用/.test(t));
+      closeAll(w);
+      await sleep(40);
+      const remembered = w.Aurora.Prefs.get('onboarded') === true;
+      w.Aurora.Prefs.set('onboarded', oldOnb === true);
+      const ok = !!dlg && cards.length === 4 && hasStart && remembered && errs.length === 0;
+      row('引导', '新手引导：弹出 / 四块内容 / 记住已读', ok,
+        '标题=' + (dlg ? dlg.querySelector('.dlg-head span').textContent : '无')
+        + ' 板块=' + cards.length + ' 按钮=' + btns.join('/')
+        + ' 已读=' + remembered + (errs.length ? ' 异常=' + errs.join(' | ') : ''));
+    } catch (e) {
+      closeAll(w);
+      row('引导', '新手引导：弹出 / 四块内容 / 记住已读', false, e.message);
+    }
+
+    /* 4.6 调整 / 滤镜对话框：逐个打开，把里面的滑块、下拉、复选框都动一遍 */
+    progress('遍历 30 个调整与滤镜对话框的控件…');
+    const kinds = [];
+    try {
+      const AD = w.Aurora.Adjust;
+      Object.keys(AD.defs || {}).forEach((k) => kinds.push('adjust.' + k));
+      Object.keys(AD.filters || {}).forEach((k) => kinds.push('filter.' + k));
+    } catch (e) { /* 忽略 */ }
+    let sweepBad = [];
+    let ctrlTotal = 0;
+    for (const cmd of kinds) {
+      ensureDoc(w);
+      const before = w.__errs.length;
+      try {
+        w.Aurora.UI.run(cmd);
+        await sleep(90);
+        const modal = w.document.querySelector('#modals .modal');
+        if (!modal) { sweepBad.push(cmd + '（对话框没打开）'); continue; }
+        const ranges = modal.querySelectorAll('input[type=range]');
+        ranges.forEach((r) => {
+          const min = +r.min || 0, max = +r.max || 100;
+          r.value = String(Math.round((min + max) / 2));
+          r.dispatchEvent(new w.Event('input', { bubbles: true }));
+          r.dispatchEvent(new w.Event('change', { bubbles: true }));
+          ctrlTotal++;
+        });
+        modal.querySelectorAll('input[type=checkbox]').forEach((c) => { c.click(); ctrlTotal++; });
+        modal.querySelectorAll('select').forEach((s) => {
+          const alt = [...s.options].map((o) => o.value).find((v) => v !== s.value);
+          if (alt !== undefined) {
+            s.value = alt;
+            s.dispatchEvent(new w.Event('change', { bubbles: true }));
+            ctrlTotal++;
+          }
+        });
+        await sleep(80);
+        const errs = w.__errs.slice(before);
+        closeAll(w);
+        await sleep(30);
+        if (errs.length) sweepBad.push(cmd + '（' + errs[0].slice(0, 80) + '）');
+      } catch (e) {
+        closeAll(w);
+        sweepBad.push(cmd + '（' + e.message + '）');
+      }
+    }
+    row('调整', '调整/滤镜对话框控件遍历（' + kinds.length + ' 个）', sweepBad.length === 0,
+      sweepBad.length ? sweepBad.join('、') : '共动 ' + ctrlTotal + ' 个控件，全部无异常');
+
+    /* 4.7 连点压力：同一条命令快速来三次，看有没有状态没清干净炸掉 */
+    progress('连点压力测试…');
+    const stressCmds = ['view.fit', 'view.zoomIn', 'edit.undo', 'image.rotate90',
+      'layer.dup', 'extras.center', 'help.shortcuts', 'file.sample'];
+    const stressBad = [];
+    for (const cmd of stressCmds) {
+      const before = w.__errs.length;
+      try {
+        for (let i = 0; i < 3; i++) { w.Aurora.UI.run(cmd); await sleep(30); }
+        await sleep(120);
+        const errs = w.__errs.slice(before);
+        closeAll(w);
+        if (errs.length) stressBad.push(cmd + '（' + errs[0].slice(0, 80) + '）');
+      } catch (e) {
+        closeAll(w);
+        stressBad.push(cmd + '（' + e.message + '）');
+      }
+    }
+    row('压力', '同一命令连点 3 次 × ' + stressCmds.length + ' 条', stressBad.length === 0,
+      stressBad.length ? stressBad.join('、') : '无异常、无残留弹窗');
+
+    /* 4.8 快捷键：F1 引导 / Ctrl+K 面板 / 工具键 / 撤销 / 适应窗口 */
+    progress('检查快捷键…');
+    const keyBad = [];
+    const press = (key, opts) => {
+      const ev = new w.KeyboardEvent('keydown', Object.assign({ key, bubbles: true, cancelable: true }, opts || {}));
+      w.document.dispatchEvent(ev);
+    };
+    try {
+      const oldOnb = w.Aurora.Prefs.get('onboarded');
+      press('F1');
+      await sleep(120);
+      if (!w.document.querySelector('#modals .welcome')) keyBad.push('F1（没打开引导）');
+      closeAll(w);
+      w.Aurora.Prefs.set('onboarded', oldOnb === true);
+
+      press('k', { ctrlKey: true });
+      await sleep(120);
+      if (!w.document.querySelector('.cmdk')) keyBad.push('Ctrl+K（没打开命令面板）');
+      closeAll(w);
+
+      const keys = [['b', 'brush'], ['e', 'eraser'], ['t', 'text'], ['v', 'move']];
+      for (const [k, tool] of keys) {
+        press(k);
+        await sleep(40);
+        const cur = w.Aurora.State.tool;
+        if (cur !== tool) keyBad.push(k + '（工具没切到 ' + tool + '，实际 ' + cur + '）');
+      }
+      press('z', { ctrlKey: true });
+      await sleep(60);
+      press('0', { ctrlKey: true });
+      await sleep(60);
+      const errs = w.__errs.slice();
+      closeAll(w);
+      row('快捷键', 'F1 / Ctrl+K / B E T V / Ctrl+Z / Ctrl+0', keyBad.length === 0 && errs.length === 0,
+        keyBad.length ? keyBad.join('、') : '全部生效，无异常');
+    } catch (e) {
+      closeAll(w);
+      row('快捷键', 'F1 / Ctrl+K / B E T V / Ctrl+Z / Ctrl+0', false, e.message);
+    }
+
     /* ---------- 5 没有真实文件对话框 / 下载的情况下，记下触发次数 ---------- */
     row('副作用', '文件选择 / 下载 / 外链触发', 'warn',
       '文件选择=' + hits.filePick + ' 次（已拦截，未弹系统框）· 下载=' + hits.download

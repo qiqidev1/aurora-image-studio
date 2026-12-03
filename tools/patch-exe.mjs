@@ -50,8 +50,8 @@ if (!groups.length) {
 // 2) 版本信息
 const vis = Resource.VersionInfo.fromEntries(res.entries);
 let vi = vis[0] || Resource.VersionInfo.createEmpty();
-vi.setFileVersion(2, 38, 0, 0);
-vi.setProductVersion(2, 38, 0, 0);
+vi.setFileVersion(2, 39, 0, 0);
+vi.setProductVersion(2, 39, 0, 0);
 vi.removeAllStringValues({ lang: 1033, codepage: 1200 });
 vi.setStringValues(
   { lang: 1033, codepage: 1200 },

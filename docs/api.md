@@ -285,6 +285,7 @@ A.UI.menus               // 菜单表（MENUS），含每条命令的 cmd 与快
 A.UI.dialog(title, node|html, buttons, opts)   // 同 askDialog
 A.UI.closeModals()
 A.UI.openFeatures(kind)  // 打开功能中心某个卡片
+A.UI.welcome()           // 打开新手引导（与 F1 / 帮助 → 新手引导 同源）
 ```
 
 给自动化测试与插件用：`uicheck.html` 就是靠它逐条点开全部命令的。

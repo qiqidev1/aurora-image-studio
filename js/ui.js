@@ -652,14 +652,15 @@
         { t: 'ICC 配置与打样纸张…', cmd: 'view.proof' },
         { t: '标尺', sc: 'Ctrl+R', cmd: 'view.rulers' },
         { t: '命令面板…', sc: 'Ctrl+K', cmd: 'view.palette' },
-        { t: '检查更新…', cmd: 'help.update' },
         { t: '切换外观（深色 / 浅色 / 自动）', cmd: 'view.theme' }
       ]
     },
     {
       name: '帮助', items: [
+        { t: '新手引导（三分钟上手）', cmd: 'help.welcome' },
         { t: '功能中心', cmd: 'extras.center' },
         { t: '快捷键一览', cmd: 'help.shortcuts' },
+        { t: '检查更新…', cmd: 'help.update' },
         { t: '关于 Aurora', cmd: 'help.about' },
         { t: '载入示例作品', cmd: 'file.sample' }
       ]
@@ -2489,6 +2490,7 @@
         E.open(cmd.slice(7));
         break;
       case 'help.shortcuts': E.open('shortcuts'); break;
+      case 'help.welcome': welcomeDialog(); break;
       case 'help.update':
         if (!A.Update) toast('更新模块未加载', 'err');
         else A.Update.checkAndReport({ force: true });
@@ -2525,6 +2527,7 @@
         spaceDown = true; setCursor(); e.preventDefault(); return;
       }
       if (typing) return;
+      if (e.key === 'F1') { e.preventDefault(); welcomeDialog(); return; }
       if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); openCmdk(); return; }
       if (mod && e.key === "'") { e.preventDefault(); gridOn = !gridOn; return; }
       if (!d && !mod) return;
@@ -2879,6 +2882,29 @@
     inp.click();
   }
 
+  /* 新手引导：首次启动自动出现一次，之后可以从「帮助 → 新手引导」或 F1 再打开。
+     目标只有一个——让没用过 PS 的人三分钟内知道「图从哪来、怎么改、怎么批量」。 */
+  function welcomeDialog() {
+    const body = mk('div', 'welcome');
+    const card = (n, title, text, keys) => ''
+      + '<div class="wc"><div class="wc-n">' + n + '</div><div class="wc-t">' + esc(title) + '</div>'
+      + '<div class="wc-d">' + text + '</div>'
+      + (keys ? '<div class="wc-k">' + keys.map((k) => '<kbd>' + esc(k) + '</kbd>').join(' ') + '</div>' : '')
+      + '</div>';
+    body.innerHTML = ''
+      + '<p class="wc-lead">不用注册、不联网也能用。下面四件事覆盖了 90% 的日常需求。</p>'
+      + card(1, '把图弄进来', '直接把图片拖到窗口任意位置；或用「文件 → 打开」。想要空白画布就用「新建」，里面备了 A4、电商主图、头像等常用尺寸。', ['Ctrl+O', 'Ctrl+N'])
+      + card(2, '动手改一改', '左侧一列是工具，鼠标停上去有名字。改笔刷大小/硬度/流量在顶部选项栏。画错了就撤销。', ['V', 'B', 'E', 'T', 'Ctrl+Z'])
+      + card(3, '分层与效果', '右边「图层」面板：双击图层打开图层样式（投影 / 外发光 / 描边 / 渐变…，勾上就有）；「调整」类图层（亮度、色阶、曲线）不破坏原图，随时改。', ['Ctrl+J'])
+      + card(4, '一次做一批', '点右上角「功能中心」：九宫格切图、长图拼接、批量套动作、AI 抠图、压缩到指定体积都在这里。批量前可以先预检、勾选要处理的那几张。', [])
+      + '<p class="wc-foot">找不到功能就按 <kbd>Ctrl+K</kbd> 搜命令名；按 <kbd>F1</kbd> 随时回到这个窗口。</p>';
+    askDialog('欢迎使用 Aurora 极光图像', body, [
+      { label: '看示例作品', ghost: true, onClick: () => { run('file.sample'); } },
+      { label: '快捷键一览', ghost: true, onClick: () => { run('help.shortcuts'); } },
+      { label: '开始使用', primary: true }
+    ], { sticky: true, onClose: () => { A.Prefs.set('onboarded', true); } });
+  }
+
   function layerStyleDialog() {
     const d = D();
     if (!d) return toast('先打开一张图', 'warn');
@@ -3201,6 +3227,10 @@
     updateStatus();
     requestAnimationFrame(frame);
     setTimeout(() => { if (!S.docs.length) sampleDoc(); }, 80);
+    // 首次启动给一次新手引导（uicheck/uismoke 里不弹，免得干扰自动化）
+    if (!A.Prefs.get('onboarded') && !/uicheck|uismoke/.test(location.search)) {
+      setTimeout(() => { try { welcomeDialog(); } catch (e) { /* 引导失败不影响使用 */ } }, 700);
+    }
     // 启动静默检查更新：只在真发现新版本时提示一句，失败/离线什么都不说
     if (A.Prefs.get('checkUpdateOnStart') && A.Update && !/uicheck|uismoke/.test(location.search)) {
       setTimeout(() => { A.Update.silent().catch(() => {}); }, 2500);
@@ -3213,6 +3243,7 @@
     run,
     menus: MENUS,
     dialog: askDialog,
+    welcome: welcomeDialog,
     closeModals: () => { $$('#modals .modal').forEach((m) => m.remove()); },
     openFeatures: (kind) => E.open(kind || 'center')
   };
