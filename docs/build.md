@@ -173,22 +173,23 @@ npm run sign -- installer\Aurora-Setup-2.38.0.exe
 npm run verify
 
 # 2) 提交（本机 github.com:443 若被干扰，gh-push 走 API 推送）
-git add -A; git commit -m "feat: xxx"
-node tools\gh-push.mjs "feat: xxx"
+git add -A
+node tools\gh-push.mjs qiqidev1/aurora-image-studio main --message "release: 2.39.0 — 一句话说明"
 
-# 3) 打 tag（用 API，避免依赖 git push）
-node tools\gh-push.mjs --tag v2.38.0
+# 3) 生成发布说明（从 CHANGELOG 抽当前版本段 + 安装四步 + sha256）
+npm run notes
 
-# 4) 建 Release 并上传安装包
-$tok = ...   # 见 tools/gh-push.mjs 里 git credential fill 的取法
-curl.exe -X POST -H "Authorization: token $tok" -H "Content-Type: application/octet-stream" `
-  --data-binary "@installer/Aurora-Setup-2.38.0.exe" `
-  "https://uploads.github.com/repos/qiqidev1/aurora-image-studio/releases/<id>/assets?name=Aurora-Setup-2.38.0.exe"
+# 4) 建 Release 并上传安装包（一条命令搞定：建/查 release、删旧同名资产、上传、补 sha256）
+node tools\publish-release.mjs
+node tools\publish-release.mjs --ver 2.39.0 --asset installer\Aurora-Setup-2.39.0.exe   # 显式指定
+node tools\publish-release.mjs --dry                                                    # 只打印不发送
 ```
 
 `tools/gh-push.mjs` 做的事：从系统凭据管理器取 token（不落盘）→ 用 Git Data API 逐文件建 blob/tree/commit → 更新 `refs/heads/main`。适合 `github.com:443` 连不上、但 `api.github.com` 可用的环境。
 
-Release 说明模板在 `docs/dev.md` 末尾；上传完成后回到 `releases/latest` 确认资产大小与 SHA-256。
+`tools/publish-release.mjs` 做的事：同样取 token → `GET /releases/tags/<tag>`（有就复用，没有就 `POST /releases`）→ 删掉同名旧资产（避免 422 duplicate）→ `POST uploads.github.com/.../assets` 流式上传 → 正文里没写 sha256 就补上。**不需要 curl、不需要 gh。**
+
+Release 说明模板由 `tools/release-notes.mjs` 生成（`RELEASE_NOTES.md`，已在 `.gitignore` 里）；上传完成后回到 `releases/latest` 确认资产大小与 SHA-256。
 
 ---
 
@@ -196,7 +197,7 @@ Release 说明模板在 `docs/dev.md` 末尾；上传完成后回到 `releases/l
 
 - [ ] `npm run verify` 全绿
 - [ ] `test.html` 88/88（改动过引擎则必须亲眼看一遍）
-- [ ] `uicheck.html` 136/136（改动过菜单/面板/对话框则必须跑）
+- [ ] `uicheck.html` 141/141（改动过菜单/面板/对话框则必须跑）
 - [ ] `uismoke.html` 10/10（改动过 UI 则必须）
 - [ ] `package.json` / 关于页 / 安装脚本 / README 版本一致（audit 已核对）
 - [ ] `CHANGELOG.md` 写了这一版

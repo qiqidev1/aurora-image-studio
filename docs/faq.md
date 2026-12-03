@@ -90,7 +90,7 @@ A：刻意的。零依赖 + 零构建意味着：clone 下来就能改、改完�
 A：见 [CONTRIBUTING.md](../CONTRIBUTING.md) 的「加一个功能的完整动作面」，通常是 6 处改动 + 1 条断言。
 
 **Q：为什么自检页不含 UI 层？**
-A：`test.html` 只加载引擎（core → … → extras），不加载 `script src="js/ui.js"`，这样断言能在没有 DOM 依赖的情况下跑。UI 层由 `uismoke.html`（启动与主结构，10 项）与 `uicheck.html`（逐项点击：112 条菜单命令 + 22 个工具 + 16 个面板 + 4 组对话框，共 136 项）用 iframe 驱动真实页面覆盖。
+A：`test.html` 只加载引擎（core → … → extras），不加载 `script src="js/ui.js"`，这样断言能在没有 DOM 依赖的情况下跑。UI 层由 `uismoke.html`（启动与主结构，10 项）与 `uicheck.html`（逐项点击：113 条菜单命令 + 22 个工具 + 16 个面板 + 4 组对话框 + 新手引导 / 30 个调整对话框的 71 个控件 / 连点压力 / 5 组快捷键，共 141 项）用 iframe 驱动真实页面覆盖。
 
 **Q：CI 都跑什么？**
 A：`npm run audit`（版本一致性、语法、导出对照、断言数）+ `npm run lint`（编码规范）+ 工具脚本语法检查。都通过才会合并。

@@ -28,7 +28,7 @@ aurora/
   index.html          主界面（严格按顺序加载 js/*）
   test.html           引擎自检（88 项，纯浏览器跑）
   uismoke.html        UI 冒烟（同源 iframe 驱动 index.html）
-  uicheck.html        全量点击检查（112 条菜单命令 + 22 工具 + 16 面板 + 4 组对话框，共 136 项）
+  uicheck.html        全量点击检查（113 条菜单命令 + 22 工具 + 16 面板 + 4 组对话框 + 引导/调整/压力/快捷键，共 141 项）
   gpu-probe.html      WebGPU/WASM 推理探针
   js/core.js          Doc / Layer / 画布工具 / PNG16 / TIFF / ICC 等底层
   js/adjust.js        15 类调整（含 Camera Raw、曲线、色阶）

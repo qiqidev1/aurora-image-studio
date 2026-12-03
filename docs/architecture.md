@@ -27,7 +27,7 @@ index.html  ──  DOM 契约（工具条 / 选项栏 / 画布 / 右侧面板 /
    └─ js/ui.js        应用层：菜单、面板、对话框、快捷键、渲染循环、命令分发
 ```
 
-加载顺序写在 `index.html` 底部（16 个 `<script>`），`test.html` 复用前 14 个（不含 `ui.js`）——**这是刻意的**：引擎必须能在没有 UI 的情况下被断言；UI 层由 `uismoke.html`（主结构）与 `uicheck.html`（逐项点击 136 项）覆盖。
+加载顺序写在 `index.html` 底部（16 个 `<script>`），`test.html` 复用前 14 个（不含 `ui.js`）——**这是刻意的**：引擎必须能在没有 UI 的情况下被断言；UI 层由 `uismoke.html`（主结构）与 `uicheck.html`（逐项点击 141 项）覆盖。
 
 ---
 
